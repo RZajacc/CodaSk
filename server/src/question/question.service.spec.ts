@@ -3,12 +3,14 @@ import { NotFoundException } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
 import { QuestionService } from './question.service';
 import { Question } from './entities/question.entity';
+import { CreateQuestionDto } from './dto/create-question.dto';
 
 const exec = jest.fn();
 const lean = jest.fn(() => ({ exec }));
 const populate = jest.fn(() => ({ lean }));
 
 const questionModel = {
+  create: jest.fn(),
   find: jest.fn(),
   findById: jest.fn(() => ({ populate })),
 };
@@ -31,6 +33,38 @@ describe('QuestionService', () => {
 
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  describe('create', () => {
+    const createQuestionDto: CreateQuestionDto = {
+      posted_on: new Date('2023-12-19T09:40:01.839Z'),
+      title: 'How do I test Nest services?',
+      problem_description: 'I need to test a service that uses Mongoose.',
+      solution_tried: 'I tried mocking the model.',
+      module: 'MODULE 3',
+    };
+
+    it('creates a question and returns the created document', async () => {
+      const createdQuestion = {
+        _id: '658164f13468b3af52b44ff1',
+        ...createQuestionDto,
+        status: 'unanswered',
+      };
+      questionModel.create.mockResolvedValue(createdQuestion);
+
+      const result = service.create(createQuestionDto);
+
+      expect(questionModel.create).toHaveBeenCalledTimes(1);
+      expect(questionModel.create).toHaveBeenCalledWith(createQuestionDto);
+      expect(result).toBe(createdQuestion);
+    });
+
+    it('propagates a database error', async () => {
+      const error = new Error('Database unavailable');
+      questionModel.create.mockRejectedValue(error);
+
+      await expect(service.create(createQuestionDto)).rejects.toBe(error);
+    });
   });
 
   describe('findOne', () => {
