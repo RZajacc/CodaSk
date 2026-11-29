@@ -52,7 +52,7 @@ describe('QuestionService', () => {
       };
       questionModel.create.mockResolvedValue(createdQuestion);
 
-      const result = service.create(createQuestionDto);
+      const result = await service.create(createQuestionDto);
 
       expect(questionModel.create).toHaveBeenCalledTimes(1);
       expect(questionModel.create).toHaveBeenCalledWith(createQuestionDto);

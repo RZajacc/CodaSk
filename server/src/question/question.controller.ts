@@ -13,6 +13,8 @@ import { QuestionService } from './question.service';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiBody,
+  ApiCreatedResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -22,6 +24,7 @@ import {
 import { Question } from './entities/question.entity';
 import { FindByQueryResponseDto } from './dto/findByQueryResponse.dto';
 import { FindByIdResponseDto } from './dto/findByIdResponse.dto';
+import { CreateQuestionDto } from './dto/create-question.dto';
 import { AccessTokenGuard } from '../auth/guards/access-token-guard';
 import { ParseObjectIdPipe } from '../common/pipes/parse-object-id.pipe';
 
@@ -29,10 +32,28 @@ import { ParseObjectIdPipe } from '../common/pipes/parse-object-id.pipe';
 export class QuestionController {
   constructor(private readonly questionService: QuestionService) {}
 
-  // @Post()
-  // create(@Body() createQuestionDto: CreateQuestionDto) {
-  //   return this.questionService.create(createQuestionDto);
-  // }
+  @Post()
+  // Swagger
+  @ApiOperation({
+    summary: 'Create a question',
+    description: 'Create a question and return the created question.',
+  })
+  @ApiBody({ type: CreateQuestionDto })
+  @ApiCreatedResponse({
+    description: 'The question has been successfully created.',
+    type: Question,
+  })
+  @ApiBadRequestResponse({
+    description: 'Failed due to a validation error.',
+    example: {
+      statusCode: 400,
+      message: ['title must be a string'],
+      error: 'Bad Request',
+    },
+  })
+  create(@Body() createQuestionDto: CreateQuestionDto) {
+    return this.questionService.create(createQuestionDto);
+  }
 
   @Get()
   // Swagger

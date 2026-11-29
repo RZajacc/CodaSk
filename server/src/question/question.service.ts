@@ -43,7 +43,7 @@ export class QuestionService {
   ];
 
   create(createQuestionDto: CreateQuestionDto) {
-    return 'This action adds a new question';
+    return this.questionModel.create(createQuestionDto);
   }
 
   findAll() {
