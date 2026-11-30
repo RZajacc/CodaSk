@@ -4,11 +4,14 @@ import { UpdateQuestionDto } from './dto/update-question.dto';
 import { InjectModel } from '@nestjs/mongoose';
 import { Question } from './entities/question.entity';
 import { Model } from 'mongoose';
+import { UserService } from '../user/user.service';
+import { ParseObjectIdPipe } from '../common/pipes/parse-object-id.pipe';
 
 @Injectable()
 export class QuestionService {
   constructor(
     @InjectModel(Question.name) private questionModel: Model<Question>,
+    private readonly userService: UserService,
   ) {}
 
   // Fields to populate
@@ -42,7 +45,24 @@ export class QuestionService {
     },
   ];
 
-  create(createQuestionDto: CreateQuestionDto) {
+  async create(createQuestionDto: CreateQuestionDto) {
+    // Resolve the author ID whether the DTO contains a user document or an ID.
+    const author = createQuestionDto.author;
+    const authorId =
+      typeof author === 'object' && author !== null && '_id' in author
+        ? String(author._id)
+        : String(author);
+
+    // Validate the ID before using it to look up the author.
+    new ParseObjectIdPipe().transform(authorId);
+    const user = await this.userService.findOne(authorId);
+
+    // Do not create a question for an author that does not exist.
+    if (!user) {
+      throw new NotFoundException('Author not found');
+    }
+
+    // Persist the question after confirming its author is valid.
     return this.questionModel.create(createQuestionDto);
   }
 

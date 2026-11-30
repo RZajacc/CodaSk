@@ -23,6 +23,7 @@ import {
 } from '@nestjs/swagger';
 import { User } from './entities/user.entity';
 import { UserResponseDto } from './dto/user-response.dto';
+import { ParseObjectIdPipe } from '../common/pipes/parse-object-id.pipe';
 
 @UseGuards(AccessTokenGuard)
 @Controller('user')
@@ -54,7 +55,7 @@ export class UserController {
   @ApiOkResponse({
     type: UserResponseDto,
   })
-  findOne(@Param('id') id: string) {
+  findOne(@Param('id', ParseObjectIdPipe) id: string) {
     return this.userService.findOne(id);
   }
 

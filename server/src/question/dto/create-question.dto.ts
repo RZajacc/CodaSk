@@ -7,7 +7,7 @@ import { User } from '../../user/entities/user.entity';
 export class CreateQuestionDto {
   @ApiPropertyOptional({ example: '656b4777d89e223b1e928c33' })
   @IsOptional()
-  author?: Types.ObjectId | User;
+  author: Types.ObjectId | User;
 
   @ApiProperty({ example: '2023-12-19T09:40:01.839+00:00' })
   @IsDateString()
