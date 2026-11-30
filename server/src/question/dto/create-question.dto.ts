@@ -1,20 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  IsArray,
-  IsDateString,
-  IsMongoId,
-  IsOptional,
-  IsString,
-} from 'class-validator';
+import { IsArray, IsMongoId, IsOptional, IsString } from 'class-validator';
 
 export class CreateQuestionDto {
   @ApiProperty({ example: '656b4777d89e223b1e928c33' })
   @IsMongoId()
   author: string;
-
-  @ApiProperty({ example: '2023-12-19T09:40:01.839+00:00' })
-  @IsDateString()
-  posted_on: Date;
 
   @ApiProperty({ example: 'Dont know how to center a div' })
   @IsString()

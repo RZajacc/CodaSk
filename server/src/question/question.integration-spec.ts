@@ -131,41 +131,58 @@ describe('QuestionController (integration)', () => {
   describe('POST /question', () => {
     const question = {
       author: sampleIds.author.toHexString(),
-      posted_on: '2024-02-01T10:00:00.000Z',
       title: 'How can I test this endpoint?',
       problem_description: 'I want to verify a question is persisted.',
       solution_tried: 'I tried using an integration test.',
       tags: [sampleIds.tag.toHexString()],
     };
 
-    it('persists and returns the created question', async () => {
-      const response = await request(setup.getHttpServer())
-        .post('/question')
-        .send(question)
-        .expect(201);
+    it.each([
+      { description: 'without a client timestamp', input: {} },
+      {
+        description: 'with a client timestamp',
+        input: { posted_on: '2000-01-01T00:00:00.000Z' },
+      },
+    ])(
+      'sets and returns the server timestamp $description',
+      async ({ input }) => {
+        const before = Date.now();
+        const response = await request(setup.getHttpServer())
+          .post('/question')
+          .set('Authorization', authorization)
+          .send({ ...question, ...input })
+          .expect(201);
+        const after = Date.now();
 
-      const db = setup.getConnection().db;
-      if (!db) {
-        throw new Error('Integration test database is not connected');
-      }
-      const stored = await db
-        .collection('questions')
-        .findOne({ title: question.title });
+        const db = setup.getConnection().db;
+        if (!db) {
+          throw new Error('Integration test database is not connected');
+        }
+        const stored = await db
+          .collection('questions')
+          .findOne({ title: question.title });
 
-      expect(stored).toEqual(
-        expect.objectContaining({
-          author: sampleIds.author,
-          posted_on: new Date(question.posted_on),
-          tags: [sampleIds.tag],
-        }),
-      );
-      expect(response.body).toEqual(
-        expect.objectContaining({
-          ...question,
-          _id: stored?._id.toHexString(),
-        }),
-      );
-    });
+        const postedOn: unknown = stored?.posted_on;
+        if (!(postedOn instanceof Date)) {
+          throw new Error('Expected the persisted posting date');
+        }
+        expect(postedOn.getTime()).toBeGreaterThanOrEqual(before);
+        expect(postedOn.getTime()).toBeLessThanOrEqual(after);
+        expect(stored).toEqual(
+          expect.objectContaining({
+            author: sampleIds.author,
+            tags: [sampleIds.tag],
+          }),
+        );
+        expect(response.body).toEqual(
+          expect.objectContaining({
+            ...question,
+            _id: stored?._id.toHexString(),
+            posted_on: postedOn.toISOString(),
+          }),
+        );
+      },
+    );
 
     it.each([
       { ...question, author: 'invalid-id' },
@@ -174,6 +191,7 @@ describe('QuestionController (integration)', () => {
     ])('rejects invalid IDs before creating a question', async (invalid) => {
       await request(setup.getHttpServer())
         .post('/question')
+        .set('Authorization', authorization)
         .send(invalid)
         .expect(400);
 
@@ -187,6 +205,7 @@ describe('QuestionController (integration)', () => {
     it('returns 404 and does not create a question for a missing author', async () => {
       await request(setup.getHttpServer())
         .post('/question')
+        .set('Authorization', authorization)
         .send({ ...question, author: '65a000000000000000000099' })
         .expect(404);
 
@@ -196,6 +215,26 @@ describe('QuestionController (integration)', () => {
       }
       expect(await db.collection('questions').countDocuments()).toBe(1);
     });
+
+    it.each([
+      { description: 'missing', token: '' },
+      { description: 'invalid', token: 'Bearer invalid' },
+    ])(
+      'rejects a $description access token without creating a question',
+      async ({ token }) => {
+        const requestBuilder = request(setup.getHttpServer()).post('/question');
+        if (token) {
+          requestBuilder.set('Authorization', token);
+        }
+        await requestBuilder.send(question).expect(401);
+
+        const db = setup.getConnection().db;
+        if (!db) {
+          throw new Error('Integration test database is not connected');
+        }
+        expect(await db.collection('questions').countDocuments()).toBe(1);
+      },
+    );
   });
 
   describe('GET /question/:id', () => {

@@ -25,7 +25,10 @@ export class Question {
   author: Types.ObjectId | User;
 
   @Prop({ required: true })
-  @ApiProperty({ example: '2023-12-19T09:40:01.839+00:00' })
+  @ApiProperty({
+    example: '2023-12-19T09:40:01.839+00:00',
+    description: 'Set by the server when the question is created.',
+  })
   posted_on: Date;
 
   @Prop({ required: true })

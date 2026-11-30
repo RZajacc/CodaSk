@@ -63,6 +63,7 @@ export class QuestionService {
       ...(createQuestionDto.tags != null && {
         tags: createQuestionDto.tags.map((id) => new Types.ObjectId(id)),
       }),
+      posted_on: new Date(),
     });
   }
 

@@ -21,6 +21,7 @@ import {
   ApiOperation,
   ApiParam,
   ApiQuery,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { Question } from './entities/question.entity';
 import { FindByQueryResponseDto } from './dto/findByQueryResponse.dto';
@@ -35,10 +36,13 @@ export class QuestionController {
   constructor(private readonly questionService: QuestionService) {}
 
   @Post()
+  @UseGuards(AccessTokenGuard)
   // Swagger
+  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Create a question',
-    description: 'Create a question and return the created question.',
+    description:
+      'Create a question using an access token and return the created question. The server sets posted_on at creation time, overriding any client-supplied value.',
   })
   @ApiBody({ type: CreateQuestionDto })
   @ApiCreatedResponse({
@@ -52,6 +56,10 @@ export class QuestionController {
       message: ['title must be a string'],
       error: 'Bad Request',
     },
+  })
+  @ApiUnauthorizedResponse({
+    description: 'The access token is missing or invalid.',
+    example: { statusCode: 401, message: 'Unauthorized' },
   })
   @ApiNotFoundResponse({
     description: 'No user with the provided author ID was found.',
@@ -105,6 +113,10 @@ export class QuestionController {
   @ApiBadRequestResponse({
     description: 'Provided id is not a valid ObjectId.',
     example: { statusCode: 400, message: 'Invalid id', error: 'Bad Request' },
+  })
+  @ApiUnauthorizedResponse({
+    description: 'The access token is missing or invalid.',
+    example: { statusCode: 401, message: 'Unauthorized' },
   })
   @ApiNotFoundResponse({
     description: 'No question with provided id was found.',

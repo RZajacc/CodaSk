@@ -44,9 +44,9 @@ describe('QuestionService', () => {
 
   describe('create', () => {
     const authorId = '656b4777d89e223b1e928c33';
+    const postedOn = new Date('2024-02-01T10:00:00.000Z');
     const createQuestionDto: CreateQuestionDto = {
       author: authorId,
-      posted_on: new Date('2023-12-19T09:40:01.839Z'),
       title: 'How do I test Nest services?',
       problem_description: 'I need to test a service that uses Mongoose.',
       solution_tried: 'I tried mocking the model.',
@@ -55,13 +55,19 @@ describe('QuestionService', () => {
     };
 
     beforeEach(() => {
+      jest.useFakeTimers().setSystemTime(postedOn);
       userService.findOne.mockResolvedValue({ _id: createQuestionDto.author });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
     });
 
     it('creates a question and returns the created document', async () => {
       const createdQuestion = {
         _id: '658164f13468b3af52b44ff1',
         ...createQuestionDto,
+        posted_on: postedOn,
         status: 'unanswered',
       };
       questionModel.create.mockResolvedValue(createdQuestion);
@@ -74,6 +80,7 @@ describe('QuestionService', () => {
         ...createQuestionDto,
         author: new Types.ObjectId(authorId),
         tags: [new Types.ObjectId('6571e499341b66e23bc6b370')],
+        posted_on: postedOn,
       });
       expect(result).toBe(createdQuestion);
     });
@@ -87,6 +94,7 @@ describe('QuestionService', () => {
       expect(questionModel.create).toHaveBeenCalledWith({
         ...questionWithoutTags,
         author: new Types.ObjectId(authorId),
+        posted_on: postedOn,
       });
     });
 
