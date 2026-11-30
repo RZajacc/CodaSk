@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
 import { QuestionService } from './question.service';
@@ -44,12 +44,13 @@ describe('QuestionService', () => {
   describe('create', () => {
     const authorId = '656b4777d89e223b1e928c33';
     const createQuestionDto: CreateQuestionDto = {
-      author: new Types.ObjectId(authorId),
+      author: authorId,
       posted_on: new Date('2023-12-19T09:40:01.839Z'),
       title: 'How do I test Nest services?',
       problem_description: 'I need to test a service that uses Mongoose.',
       solution_tried: 'I tried mocking the model.',
       module: 'MODULE 3',
+      tags: ['6571e499341b66e23bc6b370'],
     };
 
     beforeEach(() => {
@@ -68,8 +69,24 @@ describe('QuestionService', () => {
 
       expect(userService.findOne).toHaveBeenCalledWith(authorId);
       expect(questionModel.create).toHaveBeenCalledTimes(1);
-      expect(questionModel.create).toHaveBeenCalledWith(createQuestionDto);
+      expect(questionModel.create).toHaveBeenCalledWith({
+        ...createQuestionDto,
+        author: new Types.ObjectId(authorId),
+        tags: [new Types.ObjectId('6571e499341b66e23bc6b370')],
+      });
       expect(result).toBe(createdQuestion);
+    });
+
+    it('creates a question without tags', async () => {
+      const questionWithoutTags = { ...createQuestionDto };
+      delete questionWithoutTags.tags;
+
+      await service.create(questionWithoutTags);
+
+      expect(questionModel.create).toHaveBeenCalledWith({
+        ...questionWithoutTags,
+        author: new Types.ObjectId(authorId),
+      });
     });
 
     it('rejects a question whose author does not exist', async () => {
@@ -79,34 +96,6 @@ describe('QuestionService', () => {
         NotFoundException,
       );
       expect(userService.findOne).toHaveBeenCalledWith(authorId);
-      expect(questionModel.create).not.toHaveBeenCalled();
-    });
-
-    it('rejects an invalid author id before looking up the user', async () => {
-      const invalidQuestion = Object.assign(
-        new CreateQuestionDto(),
-        createQuestionDto,
-        { author: 'invalid-id' },
-      );
-
-      await expect(service.create(invalidQuestion)).rejects.toThrow(
-        BadRequestException,
-      );
-      expect(userService.findOne).not.toHaveBeenCalled();
-      expect(questionModel.create).not.toHaveBeenCalled();
-    });
-
-    it('rejects a missing author before looking up the user', async () => {
-      const questionWithoutAuthor = Object.assign(
-        new CreateQuestionDto(),
-        createQuestionDto,
-        { author: undefined },
-      );
-
-      await expect(service.create(questionWithoutAuthor)).rejects.toThrow(
-        BadRequestException,
-      );
-      expect(userService.findOne).not.toHaveBeenCalled();
       expect(questionModel.create).not.toHaveBeenCalled();
     });
 

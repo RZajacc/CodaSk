@@ -26,7 +26,7 @@ import { FindByQueryResponseDto } from './dto/findByQueryResponse.dto';
 import { FindByIdResponseDto } from './dto/findByIdResponse.dto';
 import { CreateQuestionDto } from './dto/create-question.dto';
 import { AccessTokenGuard } from '../auth/guards/access-token-guard';
-import { ParseObjectIdPipe } from '../common/pipes/parse-object-id.pipe';
+import { ParseObjectIdPipe } from '@nestjs/mongoose';
 
 @Controller('question')
 export class QuestionController {
@@ -50,6 +50,9 @@ export class QuestionController {
       message: ['title must be a string'],
       error: 'Bad Request',
     },
+  })
+  @ApiNotFoundResponse({
+    description: 'No user with the provided author ID was found.',
   })
   create(@Body() createQuestionDto: CreateQuestionDto) {
     return this.questionService.create(createQuestionDto);

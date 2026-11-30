@@ -13,7 +13,6 @@ import { UserService } from './user.service';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { AccessTokenGuard } from '../auth/guards/access-token-guard';
 import {
-  ApiBadRequestResponse,
   ApiBearerAuth,
   ApiNoContentResponse,
   ApiNotFoundResponse,
@@ -23,7 +22,7 @@ import {
 } from '@nestjs/swagger';
 import { User } from './entities/user.entity';
 import { UserResponseDto } from './dto/user-response.dto';
-import { ParseObjectIdPipe } from '../common/pipes/parse-object-id.pipe';
+import { ParseObjectIdPipe } from '@nestjs/mongoose';
 
 @UseGuards(AccessTokenGuard)
 @Controller('user')
@@ -78,7 +77,10 @@ export class UserController {
     description: 'Unauthorized',
     example: { statusCode: 401, error: 'Unauthorized' },
   })
-  update(@Param('id') id: string, @Body() updateUserDto: UpdateUserDto) {
+  update(
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Body() updateUserDto: UpdateUserDto,
+  ) {
     return this.userService.update(id, updateUserDto);
   }
 
@@ -101,7 +103,7 @@ export class UserController {
     description: 'Unauthorized',
     example: { statusCode: 401, error: 'Unauthorized' },
   })
-  remove(@Param('id') id: string) {
+  remove(@Param('id', ParseObjectIdPipe) id: string) {
     return this.userService.remove(id);
   }
 }

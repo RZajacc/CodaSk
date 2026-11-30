@@ -1,13 +1,16 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsArray, IsDateString, IsOptional, IsString } from 'class-validator';
-import { Types } from 'mongoose';
-import { Tag } from '../../tag/entities/tag.entity';
-import { User } from '../../user/entities/user.entity';
+import {
+  IsArray,
+  IsDateString,
+  IsMongoId,
+  IsOptional,
+  IsString,
+} from 'class-validator';
 
 export class CreateQuestionDto {
-  @ApiPropertyOptional({ example: '656b4777d89e223b1e928c33' })
-  @IsOptional()
-  author: Types.ObjectId | User;
+  @ApiProperty({ example: '656b4777d89e223b1e928c33' })
+  @IsMongoId()
+  author: string;
 
   @ApiProperty({ example: '2023-12-19T09:40:01.839+00:00' })
   @IsDateString()
@@ -39,6 +42,7 @@ export class CreateQuestionDto {
 
   @ApiPropertyOptional({ example: ['6571e499341b66e23bc6b370'] })
   @IsOptional()
+  @IsMongoId({ each: true })
   @IsArray()
-  tags?: Types.ObjectId[] | Tag[];
+  tags?: string[];
 }
