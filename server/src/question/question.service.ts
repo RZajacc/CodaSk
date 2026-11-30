@@ -45,11 +45,13 @@ export class QuestionService {
   ];
 
   async create(createQuestionDto: CreateQuestionDto) {
+    // Confirm the requested author exists before saving the question.
     const user = await this.userService.findOne(createQuestionDto.author);
     if (!user) {
       throw new NotFoundException('Author not found');
     }
 
+    // Convert the author and optional tag IDs to MongoDB ObjectIds, then create the question.
     return this.questionModel.create({
       ...createQuestionDto,
       author: new Types.ObjectId(createQuestionDto.author),
@@ -59,11 +61,7 @@ export class QuestionService {
     });
   }
 
-  findAll() {
-    return this.questionModel.find().lean().exec();
-  }
-
-  async findByQuery(filter: string) {
+  async findAll(filter: string) {
     switch (filter) {
       case 'All': {
         return this.questionModel

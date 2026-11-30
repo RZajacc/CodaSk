@@ -4,18 +4,13 @@ import {fetchWithAuthAndRefresh} from './fetchUtils.ts';
 const API_BASE_URL = import.meta.env.VITE_API_URL;
 
 export const questionService = {
-  getAllQuestionsByQuery: async (
-    sortBy: string
-  ): Promise<QuestionByQuery[]> => {
-    const response = await fetch(
-      API_BASE_URL + `/question/findByQuery?filter=${sortBy}`,
-      {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      }
-    );
+  getAllQuestions: async (sortBy: string): Promise<QuestionByQuery[]> => {
+    const response = await fetch(API_BASE_URL + `/question?filter=${sortBy}`, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    });
 
     if (!response.ok) {
       throw new Error('Unable to fetch questions');

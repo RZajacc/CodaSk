@@ -61,20 +61,6 @@ export class QuestionController {
   @Get()
   // Swagger
   @ApiOperation({
-    summary: 'Get all questions',
-    description: 'Get all questions without populating any fields',
-  })
-  @ApiOkResponse({
-    type: Question,
-    isArray: true,
-  })
-  findAll() {
-    return this.questionService.findAll();
-  }
-
-  @Get('findByQuery')
-  // Swagger
-  @ApiOperation({
     summary: 'Get all questions by selected query',
     description: 'Get all questions with some data being populated',
   })
@@ -88,8 +74,8 @@ export class QuestionController {
     type: FindByQueryResponseDto,
     isArray: true,
   })
-  async findByQuery(@Query('filter') filter: string) {
-    return this.questionService.findByQuery(filter);
+  async findAll(@Query('filter') filter: string) {
+    return this.questionService.findAll(filter);
   }
 
   @Get(':id')
