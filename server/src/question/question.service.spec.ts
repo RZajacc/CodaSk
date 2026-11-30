@@ -1,11 +1,12 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
 import { QuestionService } from './question.service';
 import { Question } from './entities/question.entity';
 import { CreateQuestionDto } from './dto/create-question.dto';
 import { UserService } from '../user/user.service';
+import { QuestionSort } from './question-sort.enum';
 
 const exec = jest.fn();
 const lean = jest.fn(() => ({ exec }));
@@ -112,6 +113,37 @@ describe('QuestionService', () => {
       questionModel.create.mockRejectedValue(error);
 
       await expect(service.create(createQuestionDto)).rejects.toBe(error);
+    });
+  });
+
+  describe('findAll', () => {
+    it.each([
+      [QuestionSort.All, { posted_on: -1 }],
+      [QuestionSort.Popular, { answersCount: -1, posted_on: -1 }],
+      [QuestionSort.Unanswered, { answersCount: 1, posted_on: -1 }],
+      [QuestionSort.Oldest, { posted_on: 1 }],
+      [QuestionSort.Solved, { status: 1 }],
+    ])('preserves the sort for %s', async (filter, expectedSort) => {
+      const questions = [{ title: 'A question' }];
+      const execute = jest.fn().mockResolvedValue(questions);
+      const leanResults = jest.fn(() => ({ exec: execute }));
+      const sort = jest.fn(() => ({ lean: leanResults }));
+      const populateResults = jest.fn(() => ({ sort }));
+      questionModel.find.mockReturnValue({ populate: populateResults });
+
+      await expect(service.findAll(filter)).resolves.toBe(questions);
+      expect(populateResults).toHaveBeenCalledWith([
+        { path: 'author', select: ['user_photo', 'first_name'] },
+        { path: 'tags', select: ['name'] },
+      ]);
+      expect(sort).toHaveBeenCalledWith(expectedSort);
+    });
+
+    it('rejects unsupported filters instead of returning undefined', async () => {
+      await expect(service.findAll('invalid' as QuestionSort)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(questionModel.find).not.toHaveBeenCalled();
     });
   });
 

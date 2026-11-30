@@ -8,6 +8,7 @@ import {
   Delete,
   Query,
   UseGuards,
+  ParseEnumPipe,
 } from '@nestjs/common';
 import { QuestionService } from './question.service';
 import {
@@ -27,6 +28,7 @@ import { FindByIdResponseDto } from './dto/findByIdResponse.dto';
 import { CreateQuestionDto } from './dto/create-question.dto';
 import { AccessTokenGuard } from '../auth/guards/access-token-guard';
 import { ParseObjectIdPipe } from '@nestjs/mongoose';
+import { QuestionSort } from './question-sort.enum';
 
 @Controller('question')
 export class QuestionController {
@@ -67,14 +69,19 @@ export class QuestionController {
   @ApiQuery({
     name: 'filter',
     required: true,
-    enum: ['All', 'Popular', 'Unanswered', 'Oldest', 'Solved'],
+    enum: QuestionSort,
     description: 'Query options',
   })
   @ApiOkResponse({
     type: FindByQueryResponseDto,
     isArray: true,
   })
-  async findAll(@Query('filter') filter: string) {
+  @ApiBadRequestResponse({
+    description: 'The filter is missing or is not a supported query option.',
+  })
+  async findAll(
+    @Query('filter', new ParseEnumPipe(QuestionSort)) filter: QuestionSort,
+  ) {
     return this.questionService.findAll(filter);
   }
 

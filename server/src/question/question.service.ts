@@ -1,10 +1,15 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { CreateQuestionDto } from './dto/create-question.dto';
 import { UpdateQuestionDto } from './dto/update-question.dto';
 import { InjectModel } from '@nestjs/mongoose';
 import { Question } from './entities/question.entity';
 import { Model, Types } from 'mongoose';
 import { UserService } from '../user/user.service';
+import { QuestionSort } from './question-sort.enum';
 
 @Injectable()
 export class QuestionService {
@@ -61,9 +66,9 @@ export class QuestionService {
     });
   }
 
-  async findAll(filter: string) {
+  async findAll(filter: QuestionSort) {
     switch (filter) {
-      case 'All': {
+      case QuestionSort.All: {
         return this.questionModel
           .find()
           .populate(this.populateFindByQuery)
@@ -71,7 +76,7 @@ export class QuestionService {
           .lean()
           .exec();
       }
-      case 'Popular': {
+      case QuestionSort.Popular: {
         return this.questionModel
           .find()
           .populate(this.populateFindByQuery)
@@ -79,7 +84,7 @@ export class QuestionService {
           .lean()
           .exec();
       }
-      case 'Unanswered': {
+      case QuestionSort.Unanswered: {
         return this.questionModel
           .find()
           .populate(this.populateFindByQuery)
@@ -87,7 +92,7 @@ export class QuestionService {
           .lean()
           .exec();
       }
-      case 'Oldest': {
+      case QuestionSort.Oldest: {
         return this.questionModel
           .find()
           .populate(this.populateFindByQuery)
@@ -95,7 +100,7 @@ export class QuestionService {
           .lean()
           .exec();
       }
-      case 'Solved': {
+      case QuestionSort.Solved: {
         return this.questionModel
           .find()
           .populate(this.populateFindByQuery)
@@ -103,6 +108,8 @@ export class QuestionService {
           .lean()
           .exec();
       }
+      default:
+        throw new BadRequestException('Invalid question filter');
     }
   }
 
