@@ -117,6 +117,16 @@ describe('QuestionService', () => {
   });
 
   describe('findAll', () => {
+    const execute = jest.fn();
+    const leanResults = jest.fn(() => ({ exec: execute }));
+    const sort = jest.fn(() => ({ lean: leanResults }));
+    const populateResults = jest.fn(() => ({ sort }));
+
+    beforeEach(() => {
+      execute.mockReset();
+      questionModel.find.mockReturnValue({ populate: populateResults });
+    });
+
     it.each([
       [QuestionSort.All, { posted_on: -1 }],
       [QuestionSort.Popular, { answersCount: -1, posted_on: -1 }],
@@ -125,13 +135,10 @@ describe('QuestionService', () => {
       [QuestionSort.Solved, { status: 1 }],
     ])('preserves the sort for %s', async (filter, expectedSort) => {
       const questions = [{ title: 'A question' }];
-      const execute = jest.fn().mockResolvedValue(questions);
-      const leanResults = jest.fn(() => ({ exec: execute }));
-      const sort = jest.fn(() => ({ lean: leanResults }));
-      const populateResults = jest.fn(() => ({ sort }));
-      questionModel.find.mockReturnValue({ populate: populateResults });
+      execute.mockResolvedValue(questions);
 
       await expect(service.findAll(filter)).resolves.toBe(questions);
+      expect(questionModel.find).toHaveBeenCalledWith();
       expect(populateResults).toHaveBeenCalledWith([
         { path: 'author', select: ['user_photo', 'first_name'] },
         { path: 'tags', select: ['name'] },
@@ -139,12 +146,28 @@ describe('QuestionService', () => {
       expect(sort).toHaveBeenCalledWith(expectedSort);
     });
 
-    it('rejects unsupported filters instead of returning undefined', async () => {
-      await expect(service.findAll('invalid' as QuestionSort)).rejects.toThrow(
-        BadRequestException,
-      );
-      expect(questionModel.find).not.toHaveBeenCalled();
+    it('returns an empty list when no questions exist', async () => {
+      execute.mockResolvedValue([]);
+
+      await expect(service.findAll(QuestionSort.All)).resolves.toEqual([]);
     });
+
+    it('propagates a database error', async () => {
+      const error = new Error('Database unavailable');
+      execute.mockRejectedValue(error);
+
+      await expect(service.findAll(QuestionSort.All)).rejects.toBe(error);
+    });
+
+    it.each(['invalid', '', 'all'])(
+      'rejects unsupported filter %p without querying the database',
+      async (filter) => {
+        await expect(service.findAll(filter as QuestionSort)).rejects.toThrow(
+          BadRequestException,
+        );
+        expect(questionModel.find).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('findOne', () => {
@@ -156,7 +179,18 @@ describe('QuestionService', () => {
 
       await expect(service.findOne(validId)).resolves.toEqual(question);
       expect(questionModel.findById).toHaveBeenCalledWith(validId);
-      expect(populate).toHaveBeenCalledTimes(1);
+      expect(populate).toHaveBeenCalledWith([
+        { path: 'author', select: ['user_photo', 'first_name'] },
+        {
+          path: 'answers',
+          select: 'message votes posted_on author',
+          populate: {
+            path: 'author',
+            select: 'user_photo first_name',
+          },
+        },
+        { path: 'tags', select: ['name'] },
+      ]);
     });
 
     it('throws for an id that does not exist', async () => {
@@ -165,6 +199,13 @@ describe('QuestionService', () => {
       await expect(service.findOne('656b4777d89e223b1e928c99')).rejects.toThrow(
         NotFoundException,
       );
+    });
+
+    it('propagates a database error', async () => {
+      const error = new Error('Database unavailable');
+      exec.mockRejectedValue(error);
+
+      await expect(service.findOne(validId)).rejects.toBe(error);
     });
   });
 });

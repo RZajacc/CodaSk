@@ -1,14 +1,17 @@
-import { QuestionService } from './question.service';
+import { Types } from 'mongoose';
+import request from 'supertest';
 import { sampleData, sampleIds } from '../../test/fixtures/sample-data';
 import { IntegrationTestSetup } from '../../test/integration-test-setup';
 
-describe('QuestionService.findOne (integration)', () => {
+describe('QuestionController (integration)', () => {
   let setup: IntegrationTestSetup;
-  let service: QuestionService;
+  let authorization: string;
 
   beforeAll(async () => {
     setup = await IntegrationTestSetup.create();
-    service = setup.getApp().get(QuestionService);
+    authorization = await setup.createAuthorizationHeader(
+      sampleIds.author.toHexString(),
+    );
   });
 
   beforeEach(async () => {
@@ -23,32 +26,230 @@ describe('QuestionService.findOne (integration)', () => {
     await setup?.close();
   });
 
-  it('returns the seeded question with its populated relations', async () => {
-    const question = await service.findOne(sampleIds.question.toHexString());
+  describe('GET /question', () => {
+    const olderId = new Types.ObjectId('65a000000000000000000006');
+    const newerId = new Types.ObjectId('65a000000000000000000007');
 
-    expect(question).toEqual(
-      expect.objectContaining({
-        _id: sampleIds.question,
-        title: sampleData.questions[0].title,
-        author: {
-          _id: sampleIds.author,
-          first_name: sampleData.users[0].first_name,
+    beforeEach(async () => {
+      const db = setup.getConnection().db;
+      if (!db) {
+        throw new Error('Integration test database is not connected');
+      }
+
+      const questions = db.collection('questions');
+      await questions.updateOne(
+        { _id: sampleIds.question },
+        { $set: { answersCount: 1 } },
+      );
+      await questions.insertMany([
+        {
+          ...sampleData.questions[0],
+          _id: olderId,
+          posted_on: new Date('2023-01-01T00:00:00.000Z'),
+          answersCount: 4,
+          status: 'solved',
         },
-        tags: [{ _id: sampleIds.tag, name: sampleData.tags[0].name }],
-        answers: [
-          {
-            _id: sampleIds.answer,
-            message: sampleData.answers[0].message,
-            posted_on: sampleData.answers[0].posted_on,
-            votes: [],
+        {
+          ...sampleData.questions[0],
+          _id: newerId,
+          posted_on: new Date('2025-01-01T00:00:00.000Z'),
+          answersCount: 0,
+          status: 'unanswered',
+        },
+      ]);
+    });
+
+    it.each([
+      ['All', [newerId, sampleIds.question, olderId]],
+      ['Oldest', [olderId, sampleIds.question, newerId]],
+      ['Popular', [olderId, sampleIds.question, newerId]],
+      ['Unanswered', [newerId, sampleIds.question, olderId]],
+    ])('returns all questions ordered by %s', async (filter, ids) => {
+      const response = await request(setup.getHttpServer())
+        .get('/question')
+        .query({ filter })
+        .expect(200);
+
+      const body: unknown = response.body;
+      if (!Array.isArray(body)) {
+        throw new Error('Expected an array of questions');
+      }
+      const questions: unknown[] = body;
+      expect(questions).toHaveLength(3);
+      ids.forEach((id, index) => {
+        expect(questions[index]).toEqual(
+          expect.objectContaining({ _id: id.toHexString() }),
+        );
+      });
+      expect(questions).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            _id: sampleIds.question.toHexString(),
             author: {
-              _id: sampleIds.answerAuthor,
-              first_name: sampleData.users[1].first_name,
+              _id: sampleIds.author.toHexString(),
+              first_name: sampleData.users[0].first_name,
             },
-          },
-        ],
-      }),
+            tags: [
+              {
+                _id: sampleIds.tag.toHexString(),
+                name: sampleData.tags[0].name,
+              },
+            ],
+          }),
+        ]),
+      );
+    });
+
+    it('puts solved questions first without excluding other questions', async () => {
+      const response = await request(setup.getHttpServer())
+        .get('/question')
+        .query({ filter: 'Solved' })
+        .expect(200);
+
+      expect(response.body).toHaveLength(3);
+      expect(response.body).toMatchObject([
+        { _id: olderId.toHexString(), status: 'solved' },
+        {},
+        {},
+      ]);
+      expect(response.body).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ _id: sampleIds.question.toHexString() }),
+          expect.objectContaining({ _id: newerId.toHexString() }),
+        ]),
+      );
+    });
+
+    it.each(['/question', '/question?filter=', '/question?filter=invalid'])(
+      'rejects a missing or invalid filter at %s',
+      async (url) => {
+        await request(setup.getHttpServer()).get(url).expect(400);
+      },
     );
-    expect(Object.getPrototypeOf(question)).toBe(Object.prototype);
+  });
+
+  describe('POST /question', () => {
+    const question = {
+      author: sampleIds.author.toHexString(),
+      posted_on: '2024-02-01T10:00:00.000Z',
+      title: 'How can I test this endpoint?',
+      problem_description: 'I want to verify a question is persisted.',
+      solution_tried: 'I tried using an integration test.',
+      tags: [sampleIds.tag.toHexString()],
+    };
+
+    it('persists and returns the created question', async () => {
+      const response = await request(setup.getHttpServer())
+        .post('/question')
+        .send(question)
+        .expect(201);
+
+      const db = setup.getConnection().db;
+      if (!db) {
+        throw new Error('Integration test database is not connected');
+      }
+      const stored = await db
+        .collection('questions')
+        .findOne({ title: question.title });
+
+      expect(stored).toEqual(
+        expect.objectContaining({
+          author: sampleIds.author,
+          posted_on: new Date(question.posted_on),
+          tags: [sampleIds.tag],
+        }),
+      );
+      expect(response.body).toEqual(
+        expect.objectContaining({
+          ...question,
+          _id: stored?._id.toHexString(),
+        }),
+      );
+    });
+
+    it.each([
+      { ...question, author: 'invalid-id' },
+      { ...question, author: undefined },
+      { ...question, tags: ['invalid-id'] },
+    ])('rejects invalid IDs before creating a question', async (invalid) => {
+      await request(setup.getHttpServer())
+        .post('/question')
+        .send(invalid)
+        .expect(400);
+
+      const db = setup.getConnection().db;
+      if (!db) {
+        throw new Error('Integration test database is not connected');
+      }
+      expect(await db.collection('questions').countDocuments()).toBe(1);
+    });
+
+    it('returns 404 and does not create a question for a missing author', async () => {
+      await request(setup.getHttpServer())
+        .post('/question')
+        .send({ ...question, author: '65a000000000000000000099' })
+        .expect(404);
+
+      const db = setup.getConnection().db;
+      if (!db) {
+        throw new Error('Integration test database is not connected');
+      }
+      expect(await db.collection('questions').countDocuments()).toBe(1);
+    });
+  });
+
+  describe('GET /question/:id', () => {
+    it('returns the seeded question with its populated relations', async () => {
+      const response = await request(setup.getHttpServer())
+        .get(`/question/${sampleIds.question.toHexString()}`)
+        .set('Authorization', authorization)
+        .expect(200);
+
+      expect(response.body).toEqual(
+        expect.objectContaining({
+          _id: sampleIds.question.toHexString(),
+          title: sampleData.questions[0].title,
+          author: {
+            _id: sampleIds.author.toHexString(),
+            first_name: sampleData.users[0].first_name,
+          },
+          tags: [
+            { _id: sampleIds.tag.toHexString(), name: sampleData.tags[0].name },
+          ],
+          answers: [
+            {
+              _id: sampleIds.answer.toHexString(),
+              message: sampleData.answers[0].message,
+              posted_on: sampleData.answers[0].posted_on.toISOString(),
+              votes: [],
+              author: {
+                _id: sampleIds.answerAuthor.toHexString(),
+                first_name: sampleData.users[1].first_name,
+              },
+            },
+          ],
+        }),
+      );
+    });
+
+    it('requires authentication', async () => {
+      await request(setup.getHttpServer())
+        .get(`/question/${sampleIds.question.toHexString()}`)
+        .expect(401);
+    });
+
+    it('rejects an invalid id', async () => {
+      await request(setup.getHttpServer())
+        .get('/question/invalid-id')
+        .set('Authorization', authorization)
+        .expect(400);
+    });
+
+    it('returns 404 for a nonexistent question', async () => {
+      await request(setup.getHttpServer())
+        .get('/question/65a000000000000000000099')
+        .set('Authorization', authorization)
+        .expect(404);
+    });
   });
 });
