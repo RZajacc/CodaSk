@@ -11,6 +11,7 @@ import {
   ParseEnumPipe,
   Req,
   UnauthorizedException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { QuestionService } from './question.service';
 import {
@@ -49,7 +50,7 @@ export class QuestionController {
   @ApiOperation({
     summary: 'Create a question',
     description:
-      'Create a question using an access token and return the created question. The server sets posted_on at creation time, overriding any client-supplied value.',
+      'Create a question using an access token and return the created question. The author must match the authenticated user. The server sets posted_on at creation time, overriding any client-supplied value.',
   })
   @ApiBody({ type: CreateQuestionDto })
   @ApiCreatedResponse({
@@ -68,10 +69,24 @@ export class QuestionController {
     description: 'The access token is missing or invalid.',
     example: { statusCode: 401, message: 'Unauthorized' },
   })
+  @ApiForbiddenResponse({
+    description: 'The author does not match the authenticated user.',
+  })
   @ApiNotFoundResponse({
     description: 'No user with the provided author ID was found.',
   })
-  create(@Body() createQuestionDto: CreateQuestionDto) {
+  create(
+    @Body() createQuestionDto: CreateQuestionDto,
+    @Req() request: Request & { user: SafeUser },
+  ) {
+    if (!request.user) {
+      throw new UnauthorizedException();
+    }
+
+    if (!request.user._id.equals(createQuestionDto.author)) {
+      throw new ForbiddenException('The author must be the authenticated user');
+    }
+
     return this.questionService.create(createQuestionDto);
   }
 

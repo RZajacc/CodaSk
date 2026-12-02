@@ -202,19 +202,22 @@ describe('QuestionController (integration)', () => {
       expect(await db.collection('questions').countDocuments()).toBe(1);
     });
 
-    it('returns 404 and does not create a question for a missing author', async () => {
-      await request(setup.getHttpServer())
-        .post('/question')
-        .set('Authorization', authorization)
-        .send({ ...question, author: '65a000000000000000000099' })
-        .expect(404);
+    it.each([sampleIds.answerAuthor.toHexString(), '65a000000000000000000099'])(
+      'rejects a different author without creating a question',
+      async (author) => {
+        await request(setup.getHttpServer())
+          .post('/question')
+          .set('Authorization', authorization)
+          .send({ ...question, author })
+          .expect(403);
 
-      const db = setup.getConnection().db;
-      if (!db) {
-        throw new Error('Integration test database is not connected');
-      }
-      expect(await db.collection('questions').countDocuments()).toBe(1);
-    });
+        const db = setup.getConnection().db;
+        if (!db) {
+          throw new Error('Integration test database is not connected');
+        }
+        expect(await db.collection('questions').countDocuments()).toBe(1);
+      },
+    );
 
     it.each([
       { description: 'missing', token: '' },
