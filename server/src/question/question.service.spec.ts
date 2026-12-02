@@ -1,10 +1,15 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
 import { QuestionService } from './question.service';
 import { Question } from './entities/question.entity';
 import { CreateQuestionDto } from './dto/create-question.dto';
+import { UpdateQuestionDto } from './dto/update-question.dto';
 import { UserService } from '../user/user.service';
 import { QuestionSort } from './question-sort.enum';
 
@@ -15,7 +20,8 @@ const populate = jest.fn(() => ({ lean }));
 const questionModel = {
   create: jest.fn(),
   find: jest.fn(),
-  findById: jest.fn(() => ({ populate })),
+  findById: jest.fn(),
+  findByIdAndUpdate: jest.fn(),
 };
 const userService = { findOne: jest.fn() };
 
@@ -25,6 +31,8 @@ describe('QuestionService', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     questionModel.create.mockReset();
+    questionModel.findById.mockReset().mockReturnValue({ populate });
+    questionModel.findByIdAndUpdate.mockReset();
     userService.findOne.mockReset();
 
     const module: TestingModule = await Test.createTestingModule({
@@ -214,6 +222,75 @@ describe('QuestionService', () => {
       exec.mockRejectedValue(error);
 
       await expect(service.findOne(validId)).rejects.toBe(error);
+    });
+  });
+
+  describe('update', () => {
+    const id = '658164f13468b3af52b44ff1';
+    const authorId = '656b4777d89e223b1e928c33';
+    const otherUserId = '656b4777d89e223b1e928c44';
+    const dto: UpdateQuestionDto = { title: 'Updated question' };
+    const question = {
+      _id: new Types.ObjectId(id),
+      author: new Types.ObjectId(authorId),
+      title: 'Original question',
+    };
+    const findExec = jest.fn();
+    const updateExec = jest.fn();
+
+    beforeEach(() => {
+      findExec.mockReset().mockResolvedValue(question);
+      updateExec.mockReset();
+      questionModel.findById.mockReturnValue({ exec: findExec });
+      questionModel.findByIdAndUpdate.mockReturnValue({ exec: updateExec });
+    });
+
+    it('throws when the question does not exist', async () => {
+      findExec.mockResolvedValue(null);
+
+      await expect(service.update(id, authorId, dto)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(questionModel.findById).toHaveBeenCalledWith(id);
+      expect(questionModel.findByIdAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it('rejects updates from someone other than the author', async () => {
+      await expect(service.update(id, otherUserId, dto)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(questionModel.findById).toHaveBeenCalledWith(id);
+      expect(questionModel.findByIdAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it('updates and returns the question for its author', async () => {
+      const updatedQuestion = { ...question, ...dto };
+      updateExec.mockResolvedValue(updatedQuestion);
+
+      await expect(service.update(id, authorId, dto)).resolves.toEqual(
+        updatedQuestion,
+      );
+      expect(questionModel.findById).toHaveBeenCalledWith(id);
+      expect(questionModel.findByIdAndUpdate).toHaveBeenCalledWith(
+        id,
+        dto,
+        expect.objectContaining({ new: true }),
+      );
+    });
+
+    it('throws when the question disappears before the update', async () => {
+      updateExec.mockResolvedValue(null);
+
+      await expect(service.update(id, authorId, dto)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('propagates an update error', async () => {
+      const error = new Error('Database unavailable');
+      updateExec.mockRejectedValue(error);
+
+      await expect(service.update(id, authorId, dto)).rejects.toBe(error);
     });
   });
 });

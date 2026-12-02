@@ -131,11 +131,11 @@ export class QuestionService {
     return question;
   }
 
-  update(id: number, updateQuestionDto: UpdateQuestionDto) {
+  update(id: string, userId: string, updateQuestionDto: UpdateQuestionDto) {
     return `This action updates a #${id} question`;
   }
 
-  remove(id: number) {
+  remove(id: string) {
     return `This action removes a #${id} question`;
   }
 }
