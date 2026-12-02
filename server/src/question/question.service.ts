@@ -117,7 +117,7 @@ export class QuestionService {
     }
   }
 
-  async findOne(id: string) {
+  async findOne(id: Types.ObjectId) {
     // Find the question and populate the related author, answers, and tags.
     const question = await this.questionModel
       .findById(id)
@@ -135,7 +135,7 @@ export class QuestionService {
   }
 
   async update(
-    id: string,
+    id: Types.ObjectId,
     userId: string,
     updateQuestionDto: UpdateQuestionDto,
   ) {
@@ -195,9 +195,9 @@ export class QuestionService {
     return updatedQuestion;
   }
 
-  async remove(id: string, clientId: string): Promise<void> {
+  async remove(id: Types.ObjectId, userId: string): Promise<void> {
     // Validate that the client ID is a valid ObjectId.
-    if (!Types.ObjectId.isValid(clientId)) {
+    if (!Types.ObjectId.isValid(userId)) {
       throw new BadRequestException('Invalid user ID');
     }
 
@@ -214,7 +214,7 @@ export class QuestionService {
         : question.author?._id;
 
     // Check if the client is the author of the question.
-    if (!authorId?.equals(clientId)) {
+    if (!authorId?.equals(userId)) {
       throw new ForbiddenException('Only the author can delete this question');
     }
 

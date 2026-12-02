@@ -129,7 +129,7 @@ export class QuestionController {
     description: 'No question with provided id was found.',
     example: { statusCode: 404, error: 'Question not found' },
   })
-  async findOne(@Param('id', ParseObjectIdPipe) id: string) {
+  async findOne(@Param('id', ParseObjectIdPipe) id: Types.ObjectId) {
     return this.questionService.findOne(id);
   }
 
@@ -175,14 +175,49 @@ export class QuestionController {
     }
 
     return this.questionService.update(
-      id.toHexString(),
+      id,
       request.user._id.toHexString(),
       updateQuestionDto,
     );
   }
-  //
-  // @Delete(':id')
-  // remove(@Param('id') id: string) {
-  //   return this.questionService.remove(+id);
-  // }
+
+  @Delete(':id')
+  @UseGuards(AccessTokenGuard)
+  // Swagger
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Delete a question',
+    description:
+      'Delete a question as the author. Associated answers are deleted before the question.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'MongoDB ObjectId (24-character hex string)',
+    example: '656b4777d89e223b1e928c33',
+  })
+  @ApiOkResponse({
+    description: 'The question and its associated answers were deleted.',
+  })
+  @ApiBadRequestResponse({
+    description: 'The question ID is not a valid ObjectId.',
+  })
+  @ApiUnauthorizedResponse({
+    description: 'The access token is missing or invalid.',
+    example: { statusCode: 401, message: 'Unauthorized' },
+  })
+  @ApiForbiddenResponse({
+    description: 'The authenticated user is not the author of the question.',
+  })
+  @ApiNotFoundResponse({
+    description: 'No question with the provided ID was found.',
+  })
+  remove(
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @Req() request: Request & { user: SafeUser },
+  ) {
+    if (!request.user) {
+      throw new UnauthorizedException();
+    }
+    return this.questionService.remove(id, request.user._id.toHexString());
+  }
 }
