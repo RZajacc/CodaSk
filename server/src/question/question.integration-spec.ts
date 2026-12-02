@@ -291,4 +291,85 @@ describe('QuestionController (integration)', () => {
         .expect(404);
     });
   });
+
+  describe('PATCH /question/:id', () => {
+    it("updates the author's question while ignoring protected fields", async () => {
+      const response = await request(setup.getHttpServer())
+        .patch(`/question/${sampleIds.question.toHexString()}`)
+        .set('Authorization', authorization)
+        .send({
+          title: 'Updated question',
+          author: sampleIds.answerAuthor.toHexString(),
+          posted_on: '2000-01-01T00:00:00.000Z',
+        })
+        .expect(200);
+
+      expect(response.body).toEqual(
+        expect.objectContaining({
+          _id: sampleIds.question.toHexString(),
+          author: sampleIds.author.toHexString(),
+          title: 'Updated question',
+          posted_on: sampleData.questions[0].posted_on.toISOString(),
+        }),
+      );
+
+      const db = setup.getConnection().db;
+      if (!db) {
+        throw new Error('Integration test database is not connected');
+      }
+      const stored = await db
+        .collection('questions')
+        .findOne({ _id: sampleIds.question });
+      expect(stored).toEqual(
+        expect.objectContaining({
+          author: sampleIds.author,
+          title: 'Updated question',
+          posted_on: sampleData.questions[0].posted_on,
+        }),
+      );
+    });
+
+    it('rejects an authenticated user who is not the author', async () => {
+      const otherAuthorization = await setup.createAuthorizationHeader(
+        sampleIds.answerAuthor.toHexString(),
+      );
+
+      await request(setup.getHttpServer())
+        .patch(`/question/${sampleIds.question.toHexString()}`)
+        .set('Authorization', otherAuthorization)
+        .send({ title: 'Unauthorized update' })
+        .expect(403);
+    });
+
+    it('requires authentication', async () => {
+      await request(setup.getHttpServer())
+        .patch(`/question/${sampleIds.question.toHexString()}`)
+        .send({ title: 'Updated question' })
+        .expect(401);
+    });
+
+    it('rejects an invalid question id', async () => {
+      await request(setup.getHttpServer())
+        .patch('/question/invalid-id')
+        .set('Authorization', authorization)
+        .send({ title: 'Updated question' })
+        .expect(400);
+    });
+
+    it('rejects invalid update fields', async () => {
+      await request(setup.getHttpServer())
+        .patch(`/question/${sampleIds.question.toHexString()}`)
+        .set('Authorization', authorization)
+        .send({ title: 123 })
+        .expect(400);
+    });
+
+    it('returns 404 for a nonexistent question', async () => {
+      await request(setup.getHttpServer())
+        .patch('/question/65a000000000000000000099')
+        .set('Authorization', authorization)
+        .send({ title: 'Updated question' })
+        .expect(404);
+    });
+  });
 });

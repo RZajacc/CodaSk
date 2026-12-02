@@ -245,6 +245,14 @@ describe('QuestionService', () => {
       questionModel.findByIdAndUpdate.mockReturnValue({ exec: updateExec });
     });
 
+    it('rejects a user id that is not a valid ObjectId', async () => {
+      await expect(service.update(id, 'invalid-id', dto)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(questionModel.findById).not.toHaveBeenCalled();
+      expect(questionModel.findByIdAndUpdate).not.toHaveBeenCalled();
+    });
+
     it('throws when the question does not exist', async () => {
       findExec.mockResolvedValue(null);
 
@@ -263,6 +271,28 @@ describe('QuestionService', () => {
       expect(questionModel.findByIdAndUpdate).not.toHaveBeenCalled();
     });
 
+    it('compares the id of a populated author', async () => {
+      findExec.mockResolvedValue({
+        ...question,
+        author: { _id: new Types.ObjectId(authorId) },
+      });
+      const updatedQuestion = { ...question, ...dto };
+      updateExec.mockResolvedValue(updatedQuestion);
+
+      await expect(service.update(id, authorId, dto)).resolves.toEqual(
+        updatedQuestion,
+      );
+    });
+
+    it('rejects updates when the author is missing', async () => {
+      findExec.mockResolvedValue({ ...question, author: null });
+
+      await expect(service.update(id, authorId, dto)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(questionModel.findByIdAndUpdate).not.toHaveBeenCalled();
+    });
+
     it('updates and returns the question for its author', async () => {
       const updatedQuestion = { ...question, ...dto };
       updateExec.mockResolvedValue(updatedQuestion);
@@ -278,12 +308,62 @@ describe('QuestionService', () => {
       );
     });
 
+    it('updates all editable fields', async () => {
+      const input: UpdateQuestionDto = {
+        title: 'Updated title',
+        problem_description: 'Updated problem',
+        solution_tried: 'Updated solution',
+        module: 'MODULE 3',
+        github_repo: 'https://example.com/repo',
+        tags: ['6571e499341b66e23bc6b370'],
+        status: 'solved',
+      };
+      updateExec.mockResolvedValue({ ...question, ...input });
+
+      await service.update(id, authorId, input);
+
+      expect(questionModel.findByIdAndUpdate).toHaveBeenCalledWith(
+        id,
+        input,
+        expect.objectContaining({ new: true, runValidators: true }),
+      );
+    });
+
     it('throws when the question disappears before the update', async () => {
       updateExec.mockResolvedValue(null);
 
       await expect(service.update(id, authorId, dto)).rejects.toThrow(
         NotFoundException,
       );
+    });
+
+    it('does not update protected fields supplied at runtime', async () => {
+      const input = {
+        ...dto,
+        author: otherUserId,
+        posted_on: new Date(),
+        answers: [],
+        answersCount: 0,
+        saved_by: [],
+        _id: otherUserId,
+      };
+      updateExec.mockResolvedValue({ ...question, ...dto });
+
+      await service.update(id, authorId, input);
+
+      expect(questionModel.findByIdAndUpdate).toHaveBeenCalledWith(
+        id,
+        dto,
+        expect.objectContaining({ new: true }),
+      );
+    });
+
+    it('propagates a question lookup error without updating', async () => {
+      const error = new Error('Database unavailable');
+      findExec.mockRejectedValue(error);
+
+      await expect(service.update(id, authorId, dto)).rejects.toBe(error);
+      expect(questionModel.findByIdAndUpdate).not.toHaveBeenCalled();
     });
 
     it('propagates an update error', async () => {

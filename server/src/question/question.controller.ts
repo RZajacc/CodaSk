@@ -9,6 +9,8 @@ import {
   Query,
   UseGuards,
   ParseEnumPipe,
+  Req,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { QuestionService } from './question.service';
 import {
@@ -16,6 +18,7 @@ import {
   ApiBearerAuth,
   ApiBody,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -30,6 +33,10 @@ import { CreateQuestionDto } from './dto/create-question.dto';
 import { AccessTokenGuard } from '../auth/guards/access-token-guard';
 import { ParseObjectIdPipe } from '@nestjs/mongoose';
 import { QuestionSort } from './question-sort.enum';
+import { UpdateQuestionDto } from './dto/update-question.dto';
+import type { Request } from 'express';
+import type { SafeUser } from '../auth/auth.service';
+import { Types } from 'mongoose';
 
 @Controller('question')
 export class QuestionController {
@@ -126,13 +133,53 @@ export class QuestionController {
     return this.questionService.findOne(id);
   }
 
-  // @Patch(':id')
-  // update(
-  //   @Param('id') id: string,
-  //   @Body() updateQuestionDto: UpdateQuestionDto,
-  // ) {
-  //   return this.questionService.update(+id, updateQuestionDto);
-  // }
+  @Patch(':id')
+  @UseGuards(AccessTokenGuard)
+  // Swagger
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Update a question',
+    description:
+      'Update editable question fields as the author and return the updated question. Protected fields are ignored.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'MongoDB ObjectId (24-character hex string)',
+    example: '656b4777d89e223b1e928c33',
+  })
+  @ApiBody({ type: UpdateQuestionDto })
+  @ApiOkResponse({
+    description: 'The question has been successfully updated.',
+    type: Question,
+  })
+  @ApiBadRequestResponse({
+    description: 'The question ID or an update field is invalid.',
+  })
+  @ApiUnauthorizedResponse({
+    description: 'The access token is missing or invalid.',
+    example: { statusCode: 401, message: 'Unauthorized' },
+  })
+  @ApiForbiddenResponse({
+    description: 'The authenticated user is not the author of the question.',
+  })
+  @ApiNotFoundResponse({
+    description: 'No question with the provided ID was found.',
+  })
+  update(
+    @Param('id', ParseObjectIdPipe) id: Types.ObjectId,
+    @Body() updateQuestionDto: UpdateQuestionDto,
+    @Req() request: Request & { user: SafeUser },
+  ) {
+    if (!request.user) {
+      throw new UnauthorizedException();
+    }
+
+    return this.questionService.update(
+      id.toHexString(),
+      request.user._id.toHexString(),
+      updateQuestionDto,
+    );
+  }
   //
   // @Delete(':id')
   // remove(@Param('id') id: string) {

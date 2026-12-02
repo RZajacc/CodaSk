@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -131,8 +132,65 @@ export class QuestionService {
     return question;
   }
 
-  update(id: string, userId: string, updateQuestionDto: UpdateQuestionDto) {
-    return `This action updates a #${id} question`;
+  async update(
+    id: string,
+    userId: string,
+    updateQuestionDto: UpdateQuestionDto,
+  ) {
+    // Validate that the user ID is a valid ObjectId.
+    if (!Types.ObjectId.isValid(userId)) {
+      throw new BadRequestException('Invalid user ID');
+    }
+
+    const question = await this.questionModel.findById(id).exec();
+
+    // Throw a 404 if the question does not exist.
+    if (!question) {
+      throw new NotFoundException('Question not found');
+    }
+
+    // The author may be stored as an ObjectId or populated as a user.
+    const authorId =
+      question.author instanceof Types.ObjectId
+        ? question.author
+        : question.author?._id;
+
+    if (!authorId?.equals(userId)) {
+      throw new ForbiddenException('Only the author can update this question');
+    }
+
+    // Allow only editable fields; DTO types alone do not filter runtime input.
+    const {
+      title,
+      problem_description,
+      solution_tried,
+      module,
+      github_repo,
+      tags,
+      status,
+    } = updateQuestionDto;
+    const updatedQuestion = await this.questionModel
+      .findByIdAndUpdate(
+        id,
+        {
+          ...(title !== undefined && { title }),
+          ...(problem_description !== undefined && { problem_description }),
+          ...(solution_tried !== undefined && { solution_tried }),
+          ...(module !== undefined && { module }),
+          ...(github_repo !== undefined && { github_repo }),
+          ...(tags !== undefined && { tags }),
+          ...(status !== undefined && { status }),
+        },
+        { new: true, runValidators: true },
+      )
+      .exec();
+
+    // The question may have been deleted after the initial lookup.
+    if (!updatedQuestion) {
+      throw new NotFoundException('Question not found');
+    }
+
+    return updatedQuestion;
   }
 
   remove(id: string) {
