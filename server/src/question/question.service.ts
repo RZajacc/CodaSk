@@ -8,6 +8,7 @@ import { CreateQuestionDto } from './dto/create-question.dto';
 import { UpdateQuestionDto } from './dto/update-question.dto';
 import { InjectModel } from '@nestjs/mongoose';
 import { Question } from './entities/question.entity';
+import { Answer } from '../answer/entities/answer.entity';
 import { Model, Types } from 'mongoose';
 import { UserService } from '../user/user.service';
 import { QuestionSort } from './question-sort.enum';
@@ -16,6 +17,7 @@ import { QuestionSort } from './question-sort.enum';
 export class QuestionService {
   constructor(
     @InjectModel(Question.name) private questionModel: Model<Question>,
+    @InjectModel(Answer.name) private answerModel: Model<Answer>,
     private readonly userService: UserService,
   ) {}
 
@@ -193,9 +195,40 @@ export class QuestionService {
     return updatedQuestion;
   }
 
-  remove(id: string, clientId: string): Promise<void> {
-    return Promise.reject(
-      new Error(`Question deletion for ${id} is not implemented`),
-    );
+  async remove(id: string, clientId: string): Promise<void> {
+    // Validate that the client ID is a valid ObjectId.
+    if (!Types.ObjectId.isValid(clientId)) {
+      throw new BadRequestException('Invalid user ID');
+    }
+
+    const question = await this.questionModel.findById(id).exec();
+    // Throw a 404 if the question does not exist.
+    if (!question) {
+      throw new NotFoundException('Question not found');
+    }
+
+    // The author may be stored as an ObjectId or populated as a user.
+    const authorId =
+      question.author instanceof Types.ObjectId
+        ? question.author
+        : question.author?._id;
+
+    // Check if the client is the author of the question.
+    if (!authorId?.equals(clientId)) {
+      throw new ForbiddenException('Only the author can delete this question');
+    }
+
+    // Delete all answers associated with the question.
+    await this.answerModel.deleteMany({ question: id }).exec();
+
+    // Delete the question itself.
+    const deletedQuestion = await this.questionModel
+      .findByIdAndDelete(id)
+      .exec();
+
+    // Throw a 404 if the question was not found and could not be deleted.
+    if (!deletedQuestion) {
+      throw new NotFoundException('Question not found');
+    }
   }
 }
