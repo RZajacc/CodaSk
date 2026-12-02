@@ -1,7 +1,10 @@
-import { Types } from 'mongoose';
+import { getModelToken } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
 import request from 'supertest';
 import { sampleData, sampleIds } from '../../test/fixtures/sample-data';
 import { IntegrationTestSetup } from '../../test/integration-test-setup';
+import { Question } from './entities/question.entity';
+import { QuestionService } from './question.service';
 
 describe('QuestionController (integration)', () => {
   let setup: IntegrationTestSetup;
@@ -373,6 +376,71 @@ describe('QuestionController (integration)', () => {
         .set('Authorization', authorization)
         .send({ title: 'Updated question' })
         .expect(404);
+    });
+  });
+
+  describe('question deletion transaction', () => {
+    it('deletes the question and its answers without deleting other answers', async () => {
+      const db = setup.getConnection().db;
+      if (!db) {
+        throw new Error('Integration test database is not connected');
+      }
+      const otherQuestionId = new Types.ObjectId('65a000000000000000000008');
+      const otherAnswerId = new Types.ObjectId('65a000000000000000000009');
+      await db.collection('answers').insertOne({
+        ...sampleData.answers[0],
+        _id: otherAnswerId,
+        question: otherQuestionId,
+      });
+
+      await request(setup.getHttpServer())
+        .delete(`/question/${sampleIds.question.toHexString()}`)
+        .set('Authorization', authorization)
+        .expect(200);
+
+      expect(
+        await db.collection('questions').findOne({ _id: sampleIds.question }),
+      ).toBeNull();
+      expect(
+        await db.collection('answers').findOne({ _id: sampleIds.answer }),
+      ).toBeNull();
+      expect(
+        await db.collection('answers').findOne({ _id: otherAnswerId }),
+      ).not.toBeNull();
+    });
+
+    it('rolls back answer deletion if question deletion fails', async () => {
+      const db = setup.getConnection().db;
+      if (!db) {
+        throw new Error('Integration test database is not connected');
+      }
+      const model = setup.getApp().get<Model<Question>>(
+        getModelToken(Question.name),
+      );
+      const error = new Error('Question deletion failed');
+      const deleteQuestion = jest
+        .spyOn(model, 'findByIdAndDelete')
+        .mockImplementationOnce(() => {
+          throw error;
+        });
+
+      try {
+        await expect(
+          setup
+            .getApp()
+            .get(QuestionService)
+            .remove(sampleIds.question, sampleIds.author.toHexString()),
+        ).rejects.toBe(error);
+      } finally {
+        deleteQuestion.mockRestore();
+      }
+
+      expect(
+        await db.collection('questions').findOne({ _id: sampleIds.question }),
+      ).not.toBeNull();
+      expect(
+        await db.collection('answers').findOne({ _id: sampleIds.answer }),
+      ).not.toBeNull();
     });
   });
 });

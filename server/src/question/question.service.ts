@@ -6,10 +6,10 @@ import {
 } from '@nestjs/common';
 import { CreateQuestionDto } from './dto/create-question.dto';
 import { UpdateQuestionDto } from './dto/update-question.dto';
-import { InjectModel } from '@nestjs/mongoose';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Question } from './entities/question.entity';
 import { Answer } from '../answer/entities/answer.entity';
-import { Model, Types } from 'mongoose';
+import { Connection, Model, Types } from 'mongoose';
 import { UserService } from '../user/user.service';
 import { QuestionSort } from './question-sort.enum';
 
@@ -18,6 +18,7 @@ export class QuestionService {
   constructor(
     @InjectModel(Question.name) private questionModel: Model<Question>,
     @InjectModel(Answer.name) private answerModel: Model<Answer>,
+    @InjectConnection() private readonly connection: Connection,
     private readonly userService: UserService,
   ) {}
 
@@ -59,12 +60,22 @@ export class QuestionService {
       throw new NotFoundException('Author not found');
     }
 
-    // Convert the author and optional tag IDs to MongoDB ObjectIds, then create the question.
+    // Only persist creation fields; undeclared request properties are not whitelisted.
     return this.questionModel.create({
-      ...createQuestionDto,
       author: new Types.ObjectId(createQuestionDto.author),
-      ...(createQuestionDto.tags != null && {
-        tags: createQuestionDto.tags.map((id) => new Types.ObjectId(id)),
+      title: createQuestionDto.title,
+      problem_description: createQuestionDto.problem_description,
+      solution_tried: createQuestionDto.solution_tried,
+      ...(createQuestionDto.module !== undefined && {
+        module: createQuestionDto.module,
+      }),
+      ...(createQuestionDto.github_repo !== undefined && {
+        github_repo: createQuestionDto.github_repo,
+      }),
+      ...(createQuestionDto.tags !== undefined && {
+        tags:
+          createQuestionDto.tags?.map((id) => new Types.ObjectId(id)) ??
+          createQuestionDto.tags,
       }),
       posted_on: new Date(),
     });
@@ -201,34 +212,35 @@ export class QuestionService {
       throw new BadRequestException('Invalid user ID');
     }
 
-    const question = await this.questionModel.findById(id).exec();
-    // Throw a 404 if the question does not exist.
-    if (!question) {
-      throw new NotFoundException('Question not found');
-    }
+    await this.connection.transaction(
+      async (session) => {
+        const question = await this.questionModel
+          .findById(id, null, { session })
+          .exec();
+        if (!question) {
+          throw new NotFoundException('Question not found');
+        }
 
-    // The author may be stored as an ObjectId or populated as a user.
-    const authorId =
-      question.author instanceof Types.ObjectId
-        ? question.author
-        : question.author?._id;
+        const authorId =
+          question.author instanceof Types.ObjectId
+            ? question.author
+            : question.author?._id;
+        if (!authorId?.equals(userId)) {
+          throw new ForbiddenException(
+            'Only the author can delete this question',
+          );
+        }
 
-    // Check if the client is the author of the question.
-    if (!authorId?.equals(userId)) {
-      throw new ForbiddenException('Only the author can delete this question');
-    }
+        await this.answerModel.deleteMany({ question: id }, { session }).exec();
 
-    // Delete all answers associated with the question.
-    await this.answerModel.deleteMany({ question: id }).exec();
-
-    // Delete the question itself.
-    const deletedQuestion = await this.questionModel
-      .findByIdAndDelete(id)
-      .exec();
-
-    // Throw a 404 if the question was not found and could not be deleted.
-    if (!deletedQuestion) {
-      throw new NotFoundException('Question not found');
-    }
+        const deletedQuestion = await this.questionModel
+          .findByIdAndDelete(id, { session })
+          .exec();
+        if (!deletedQuestion) {
+          throw new NotFoundException('Question not found');
+        }
+      },
+      { readPreference: 'primary' },
+    );
   }
 }

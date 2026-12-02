@@ -4,7 +4,7 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { getModelToken } from '@nestjs/mongoose';
+import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
 import { QuestionService } from './question.service';
 import { Question } from './entities/question.entity';
@@ -26,6 +26,8 @@ const questionModel = {
   findByIdAndDelete: jest.fn(),
 };
 const answerModel = { deleteMany: jest.fn() };
+const session = {};
+const connection = { transaction: jest.fn() };
 const userService = { findOne: jest.fn() };
 
 describe('QuestionService', () => {
@@ -38,6 +40,11 @@ describe('QuestionService', () => {
     questionModel.findByIdAndUpdate.mockReset();
     questionModel.findByIdAndDelete.mockReset();
     answerModel.deleteMany.mockReset();
+    connection.transaction
+      .mockReset()
+      .mockImplementation((callback: (session: object) => Promise<void>) =>
+        callback(session),
+      );
     userService.findOne.mockReset();
 
     const module: TestingModule = await Test.createTestingModule({
@@ -45,6 +52,7 @@ describe('QuestionService', () => {
         QuestionService,
         { provide: getModelToken(Question.name), useValue: questionModel },
         { provide: getModelToken(Answer.name), useValue: answerModel },
+        { provide: getConnectionToken(), useValue: connection },
         { provide: UserService, useValue: userService },
       ],
     }).compile();
@@ -108,6 +116,29 @@ describe('QuestionService', () => {
       expect(questionModel.create).toHaveBeenCalledWith({
         ...questionWithoutTags,
         author: new Types.ObjectId(authorId),
+        posted_on: postedOn,
+      });
+    });
+
+    it('ignores undeclared fields supplied at runtime', async () => {
+      const input = {
+        ...createQuestionDto,
+        github_repo: 'https://example.com/repo',
+        _id: '658164f13468b3af52b44ff1',
+        answers: ['65816d209fe28bb962481f28'],
+        answersCount: 1,
+        saved_by: [authorId],
+        status: 'solved',
+        posted_on: new Date('2000-01-01T00:00:00.000Z'),
+      };
+
+      await service.create(input);
+
+      expect(questionModel.create).toHaveBeenCalledWith({
+        ...createQuestionDto,
+        github_repo: input.github_repo,
+        author: new Types.ObjectId(authorId),
+        tags: [new Types.ObjectId('6571e499341b66e23bc6b370')],
         posted_on: postedOn,
       });
     });
@@ -193,7 +224,7 @@ describe('QuestionService', () => {
   });
 
   describe('findOne', () => {
-    const validId = '656b4777d89e223b1e928c33';
+    const validId = new Types.ObjectId('656b4777d89e223b1e928c33');
     const question = { _id: validId, title: 'How do I test Nest services?' };
 
     it('returns the question for an existing id', async () => {
@@ -217,10 +248,12 @@ describe('QuestionService', () => {
 
     it('throws for an id that does not exist', async () => {
       exec.mockResolvedValue(null);
+      const missingId = new Types.ObjectId('656b4777d89e223b1e928c99');
 
-      await expect(service.findOne('656b4777d89e223b1e928c99')).rejects.toThrow(
+      await expect(service.findOne(missingId)).rejects.toThrow(
         NotFoundException,
       );
+      expect(questionModel.findById).toHaveBeenCalledWith(missingId);
     });
 
     it('propagates a database error', async () => {
@@ -232,12 +265,12 @@ describe('QuestionService', () => {
   });
 
   describe('update', () => {
-    const id = '658164f13468b3af52b44ff1';
+    const id = new Types.ObjectId('658164f13468b3af52b44ff1');
     const authorId = '656b4777d89e223b1e928c33';
     const otherUserId = '656b4777d89e223b1e928c44';
     const dto: UpdateQuestionDto = { title: 'Updated question' };
     const question = {
-      _id: new Types.ObjectId(id),
+      _id: id,
       author: new Types.ObjectId(authorId),
       title: 'Original question',
     };
@@ -380,11 +413,11 @@ describe('QuestionService', () => {
     });
 
     describe('remove', () => {
-      const id = '658164f13468b3af52b44ff1';
+      const id = new Types.ObjectId('658164f13468b3af52b44ff1');
       const authorId = '656b4777d89e223b1e928c33';
       const otherUserId = '656b4777d89e223b1e928c44';
       const question = {
-        _id: new Types.ObjectId(id),
+        _id: id,
         author: new Types.ObjectId(authorId),
         answers: [
           new Types.ObjectId('65816d209fe28bb962481f28'),
@@ -412,6 +445,7 @@ describe('QuestionService', () => {
         );
         expect(answerModel.deleteMany).not.toHaveBeenCalled();
         expect(questionModel.findByIdAndDelete).not.toHaveBeenCalled();
+        expect(connection.transaction).not.toHaveBeenCalled();
       });
 
       it('throws when the question does not exist', async () => {
@@ -420,7 +454,9 @@ describe('QuestionService', () => {
         await expect(service.remove(id, authorId)).rejects.toThrow(
           NotFoundException,
         );
-        expect(questionModel.findById).toHaveBeenCalledWith(id);
+        expect(questionModel.findById).toHaveBeenCalledWith(id, null, {
+          session,
+        });
         expect(answerModel.deleteMany).not.toHaveBeenCalled();
         expect(questionModel.findByIdAndDelete).not.toHaveBeenCalled();
       });
@@ -448,9 +484,22 @@ describe('QuestionService', () => {
 
         await service.remove(id, authorId);
 
-        expect(answerModel.deleteMany).toHaveBeenCalledWith({ question: id });
+        expect(connection.transaction).toHaveBeenCalledTimes(1);
+        expect(connection.transaction).toHaveBeenCalledWith(
+          expect.any(Function),
+          { readPreference: 'primary' },
+        );
+        expect(questionModel.findById).toHaveBeenCalledWith(id, null, {
+          session,
+        });
+        expect(answerModel.deleteMany).toHaveBeenCalledWith(
+          { question: id },
+          { session },
+        );
         expect(deleteAnswersExec).toHaveBeenCalled();
-        expect(questionModel.findByIdAndDelete).toHaveBeenCalledWith(id);
+        expect(questionModel.findByIdAndDelete).toHaveBeenCalledWith(id, {
+          session,
+        });
         expect(deleteQuestionExec).toHaveBeenCalled();
         expect(answersDeletedBeforeQuestion).toBe(true);
       });
@@ -461,7 +510,9 @@ describe('QuestionService', () => {
 
         await service.remove(id, authorId);
 
-        expect(questionModel.findByIdAndDelete).toHaveBeenCalledWith(id);
+        expect(questionModel.findByIdAndDelete).toHaveBeenCalledWith(id, {
+          session,
+        });
         expect(deleteQuestionExec).toHaveBeenCalled();
       });
 

@@ -2,7 +2,8 @@ import mongoose from 'mongoose';
 import { seedSampleData } from './seed-sample-data';
 
 // Use the local development database so sample data cannot be seeded elsewhere.
-const localDevelopmentUri = 'mongodb://127.0.0.1:27017/codask-dev';
+const localDevelopmentUri =
+  'mongodb://127.0.0.1:27017/codask-dev?directConnection=true';
 
 async function main(): Promise<void> {
   // Open a dedicated connection and wait for it to be ready before seeding.
