@@ -8,7 +8,7 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { InjectModel } from '@nestjs/mongoose';
 import { User } from './entities/user.entity';
-import { Model } from 'mongoose';
+import { ClientSession, Model, Types } from 'mongoose';
 import * as bcrypt from 'bcrypt';
 import { RegisterUserDto } from '../auth/dto/register-user.dto';
 
@@ -49,6 +49,21 @@ export class UserService {
       ])
       .lean()
       .exec();
+  }
+
+  async addQuestion(
+    id: string,
+    questionId: Types.ObjectId,
+    session: ClientSession,
+  ): Promise<boolean> {
+    const result = await this.userModel
+      .updateOne(
+        { _id: id },
+        { $addToSet: { questions: questionId } },
+        { session },
+      )
+      .exec();
+    return result.matchedCount === 1;
   }
 
   async register(registerUserDto: RegisterUserDto) {

@@ -9,7 +9,8 @@ authentication and user, question, answer and tag endpoints for the
 - Node.js 24 or newer and npm. `@codegenie/serverless-express` declares Node
   24 as its minimum; the frontend has its own Node requirements.
 - Docker and Docker Compose to run the local MongoDB service, or another
-  reachable MongoDB instance with a separate development database.
+  reachable MongoDB replica set or sharded cluster with a separate development
+  database. Question creation and deletion require transaction support.
 - A running Docker daemon accessible to the current user for integration tests.
   Testcontainers needs to pull the MongoDB and resource-reaper images if they
   are not already available.
@@ -27,7 +28,7 @@ service when running the server on the host:
 
 ```dotenv
 PORT=5000
-MONGO_URI=mongodb://127.0.0.1:27017/codask-dev
+MONGO_URI=mongodb://127.0.0.1:27017/codask-dev?directConnection=true
 CORS_ORIGINS=http://localhost:5173
 ACCESS_TOKEN_SECRET=replace-with-a-unique-local-secret
 ACCESS_TOKEN_EXPIRY=15m
@@ -47,12 +48,20 @@ Start just the database from the repository root before starting the API:
 docker compose up -d --wait mongo
 ```
 
-MongoDB listens on `127.0.0.1:27017` on the host. A new database is empty;
-its named volume retains existing data and no sample data is loaded
+MongoDB runs as a single-node replica set and listens on `127.0.0.1:27017`
+on the host. Compose initializes the replica set without removing existing
+data. The `directConnection=true` option lets both host and Compose clients
+reach this single node. A new database is empty; its named volume retains
+existing data and no sample data is loaded
 automatically. To add synthetic sample data, run `npm run seed:dev` from
 `server/` after starting MongoDB.
 
-The seed command always targets `mongodb://127.0.0.1:27017/codask-dev`, ignoring
+Production MongoDB must also support transactions: use a replica set or a
+sharded cluster. A standalone server cannot create or delete questions through
+the API.
+
+The seed command always targets
+`mongodb://127.0.0.1:27017/codask-dev?directConnection=true`, ignoring
 `MONGO_URI` and other environment settings. Ensure the intended local Compose
 MongoDB instance owns that port before running it. It inserts missing sample
 records without changing existing fixture records or deleting any data. If a
@@ -170,8 +179,9 @@ docker compose up --build
 ```
 
 Compose starts MongoDB, the server and the client. The server waits for MongoDB
-to become healthy and uses `mongodb://mongo:27017/codask-dev` inside the
-Compose network, overriding `MONGO_URI` from `server/.env`. A server started
+to become healthy and uses
+`mongodb://mongo:27017/codask-dev?directConnection=true` inside the Compose
+network, overriding `MONGO_URI` from `server/.env`. A server started
 on the host instead uses the active URI in its environment or `.env`.
 
 The database uses a named volume, so its data survives normal container restarts
