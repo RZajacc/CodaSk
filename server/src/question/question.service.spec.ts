@@ -8,6 +8,7 @@ import { getModelToken } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
 import { QuestionService } from './question.service';
 import { Question } from './entities/question.entity';
+import { Answer } from '../answer/entities/answer.entity';
 import { CreateQuestionDto } from './dto/create-question.dto';
 import { UpdateQuestionDto } from './dto/update-question.dto';
 import { UserService } from '../user/user.service';
@@ -22,7 +23,9 @@ const questionModel = {
   find: jest.fn(),
   findById: jest.fn(),
   findByIdAndUpdate: jest.fn(),
+  findByIdAndDelete: jest.fn(),
 };
+const answerModel = { deleteMany: jest.fn() };
 const userService = { findOne: jest.fn() };
 
 describe('QuestionService', () => {
@@ -33,12 +36,15 @@ describe('QuestionService', () => {
     questionModel.create.mockReset();
     questionModel.findById.mockReset().mockReturnValue({ populate });
     questionModel.findByIdAndUpdate.mockReset();
+    questionModel.findByIdAndDelete.mockReset();
+    answerModel.deleteMany.mockReset();
     userService.findOne.mockReset();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         QuestionService,
         { provide: getModelToken(Question.name), useValue: questionModel },
+        { provide: getModelToken(Answer.name), useValue: answerModel },
         { provide: UserService, useValue: userService },
       ],
     }).compile();
@@ -371,6 +377,116 @@ describe('QuestionService', () => {
       updateExec.mockRejectedValue(error);
 
       await expect(service.update(id, authorId, dto)).rejects.toBe(error);
+    });
+
+    describe('remove', () => {
+      const id = '658164f13468b3af52b44ff1';
+      const authorId = '656b4777d89e223b1e928c33';
+      const otherUserId = '656b4777d89e223b1e928c44';
+      const question = {
+        _id: new Types.ObjectId(id),
+        author: new Types.ObjectId(authorId),
+        answers: [
+          new Types.ObjectId('65816d209fe28bb962481f28'),
+          new Types.ObjectId('65816d209fe28bb962481f29'),
+        ],
+      };
+      const findExec = jest.fn();
+      const deleteAnswersExec = jest.fn();
+      const deleteQuestionExec = jest.fn();
+
+      beforeEach(() => {
+        findExec.mockReset().mockResolvedValue(question);
+        deleteAnswersExec.mockReset().mockResolvedValue({ deletedCount: 2 });
+        deleteQuestionExec.mockReset().mockResolvedValue(question);
+        questionModel.findById.mockReturnValue({ exec: findExec });
+        answerModel.deleteMany.mockReturnValue({ exec: deleteAnswersExec });
+        questionModel.findByIdAndDelete.mockReturnValue({
+          exec: deleteQuestionExec,
+        });
+      });
+
+      it('rejects an invalid client id without deleting anything', async () => {
+        await expect(service.remove(id, 'invalid-id')).rejects.toThrow(
+          BadRequestException,
+        );
+        expect(answerModel.deleteMany).not.toHaveBeenCalled();
+        expect(questionModel.findByIdAndDelete).not.toHaveBeenCalled();
+      });
+
+      it('throws when the question does not exist', async () => {
+        findExec.mockResolvedValue(null);
+
+        await expect(service.remove(id, authorId)).rejects.toThrow(
+          NotFoundException,
+        );
+        expect(questionModel.findById).toHaveBeenCalledWith(id);
+        expect(answerModel.deleteMany).not.toHaveBeenCalled();
+        expect(questionModel.findByIdAndDelete).not.toHaveBeenCalled();
+      });
+
+      it('rejects deletion by someone other than the author', async () => {
+        await expect(service.remove(id, otherUserId)).rejects.toThrow(
+          ForbiddenException,
+        );
+        expect(answerModel.deleteMany).not.toHaveBeenCalled();
+        expect(questionModel.findByIdAndDelete).not.toHaveBeenCalled();
+      });
+
+      it('finishes deleting the question answers before deleting the question', async () => {
+        let answersDeleted = false;
+        let answersDeletedBeforeQuestion = false;
+        deleteAnswersExec.mockImplementation(async () => {
+          await Promise.resolve();
+          answersDeleted = true;
+          return { deletedCount: 2 };
+        });
+        questionModel.findByIdAndDelete.mockImplementation(() => {
+          answersDeletedBeforeQuestion = answersDeleted;
+          return { exec: deleteQuestionExec };
+        });
+
+        await service.remove(id, authorId);
+
+        expect(answerModel.deleteMany).toHaveBeenCalledWith({ question: id });
+        expect(deleteAnswersExec).toHaveBeenCalled();
+        expect(questionModel.findByIdAndDelete).toHaveBeenCalledWith(id);
+        expect(deleteQuestionExec).toHaveBeenCalled();
+        expect(answersDeletedBeforeQuestion).toBe(true);
+      });
+
+      it('deletes a question that has no answers', async () => {
+        findExec.mockResolvedValue({ ...question, answers: [] });
+        deleteAnswersExec.mockResolvedValue({ deletedCount: 0 });
+
+        await service.remove(id, authorId);
+
+        expect(questionModel.findByIdAndDelete).toHaveBeenCalledWith(id);
+        expect(deleteQuestionExec).toHaveBeenCalled();
+      });
+
+      it('does not delete the question if deleting its answers fails', async () => {
+        const error = new Error('Answer deletion failed');
+        deleteAnswersExec.mockRejectedValue(error);
+
+        await expect(service.remove(id, authorId)).rejects.toBe(error);
+        expect(questionModel.findByIdAndDelete).not.toHaveBeenCalled();
+      });
+
+      it('throws if the question is no longer present when deleted', async () => {
+        deleteQuestionExec.mockResolvedValue(null);
+
+        await expect(service.remove(id, authorId)).rejects.toThrow(
+          NotFoundException,
+        );
+      });
+
+      it('propagates a question deletion error', async () => {
+        const error = new Error('Question deletion failed');
+        deleteQuestionExec.mockRejectedValue(error);
+
+        await expect(service.remove(id, authorId)).rejects.toBe(error);
+      });
     });
   });
 });

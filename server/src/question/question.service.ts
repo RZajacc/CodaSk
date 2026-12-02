@@ -193,7 +193,9 @@ export class QuestionService {
     return updatedQuestion;
   }
 
-  remove(id: string) {
-    return `This action removes a #${id} question`;
+  remove(id: string, clientId: string): Promise<void> {
+    return Promise.reject(
+      new Error(`Question deletion for ${id} is not implemented`),
+    );
   }
 }
