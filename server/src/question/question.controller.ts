@@ -155,7 +155,7 @@ export class QuestionController {
   @ApiOperation({
     summary: 'Update a question',
     description:
-      'Update editable question fields as the author and return the updated question. Protected fields are ignored.',
+      'Update editable question fields as the author and return the updated question. Fields may be omitted but cannot be null. Protected fields are ignored.',
   })
   @ApiParam({
     name: 'id',

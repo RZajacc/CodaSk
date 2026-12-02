@@ -54,31 +54,47 @@ export class QuestionService {
   ];
 
   async create(createQuestionDto: CreateQuestionDto) {
-    // Confirm the requested author exists before saving the question.
-    const user = await this.userService.findOne(createQuestionDto.author);
-    if (!user) {
-      throw new NotFoundException('Author not found');
-    }
+    return this.connection.transaction(
+      async (session) => {
+        const questionId = new Types.ObjectId();
+        const authorExists = await this.userService.addQuestion(
+          createQuestionDto.author,
+          questionId,
+          session,
+        );
+        if (!authorExists) {
+          throw new NotFoundException('Author not found');
+        }
 
-    // Only persist creation fields; undeclared request properties are not whitelisted.
-    return this.questionModel.create({
-      author: new Types.ObjectId(createQuestionDto.author),
-      title: createQuestionDto.title,
-      problem_description: createQuestionDto.problem_description,
-      solution_tried: createQuestionDto.solution_tried,
-      ...(createQuestionDto.module !== undefined && {
-        module: createQuestionDto.module,
-      }),
-      ...(createQuestionDto.github_repo !== undefined && {
-        github_repo: createQuestionDto.github_repo,
-      }),
-      ...(createQuestionDto.tags !== undefined && {
-        tags:
-          createQuestionDto.tags?.map((id) => new Types.ObjectId(id)) ??
-          createQuestionDto.tags,
-      }),
-      posted_on: new Date(),
-    });
+        // Only persist creation fields; undeclared request properties are not whitelisted.
+        const [question] = await this.questionModel.create(
+          [
+            {
+              _id: questionId,
+              author: new Types.ObjectId(createQuestionDto.author),
+              title: createQuestionDto.title,
+              problem_description: createQuestionDto.problem_description,
+              solution_tried: createQuestionDto.solution_tried,
+              ...(createQuestionDto.module !== undefined && {
+                module: createQuestionDto.module,
+              }),
+              ...(createQuestionDto.github_repo !== undefined && {
+                github_repo: createQuestionDto.github_repo,
+              }),
+              ...(createQuestionDto.tags !== undefined && {
+                tags:
+                  createQuestionDto.tags?.map((id) => new Types.ObjectId(id)) ??
+                  createQuestionDto.tags,
+              }),
+              posted_on: new Date(),
+            },
+          ],
+          { session },
+        );
+        return question;
+      },
+      { readPreference: 'primary' },
+    );
   }
 
   async findAll(filter: QuestionSort) {

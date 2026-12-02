@@ -10,7 +10,7 @@ authentication and user, question, answer and tag endpoints for the
   24 as its minimum; the frontend has its own Node requirements.
 - Docker and Docker Compose to run the local MongoDB service, or another
   reachable MongoDB replica set or sharded cluster with a separate development
-  database. Question deletion requires transaction support.
+  database. Question creation and deletion require transaction support.
 - A running Docker daemon accessible to the current user for integration tests.
   Testcontainers needs to pull the MongoDB and resource-reaper images if they
   are not already available.
@@ -57,7 +57,8 @@ automatically. To add synthetic sample data, run `npm run seed:dev` from
 `server/` after starting MongoDB.
 
 Production MongoDB must also support transactions: use a replica set or a
-sharded cluster. A standalone server cannot delete questions through the API.
+sharded cluster. A standalone server cannot create or delete questions through
+the API.
 
 The seed command always targets
 `mongodb://127.0.0.1:27017/codask-dev?directConnection=true`, ignoring

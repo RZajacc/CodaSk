@@ -3,6 +3,7 @@ import { Model, Types } from 'mongoose';
 import request from 'supertest';
 import { sampleData, sampleIds } from '../../test/fixtures/sample-data';
 import { IntegrationTestSetup } from '../../test/integration-test-setup';
+import { UserService } from '../user/user.service';
 import { Question } from './entities/question.entity';
 import { QuestionService } from './question.service';
 
@@ -184,8 +185,70 @@ describe('QuestionController (integration)', () => {
             posted_on: postedOn.toISOString(),
           }),
         );
+
+        const author = await db
+          .collection('users')
+          .findOne({ _id: sampleIds.author });
+        expect(author?.questions).toEqual([sampleIds.question, stored?._id]);
+
+        const profile = await request(setup.getHttpServer())
+          .get(`/user/${sampleIds.author.toHexString()}`)
+          .set('Authorization', authorization)
+          .expect(200);
+        expect(profile.body).toEqual(
+          expect.objectContaining({
+            questions: expect.arrayContaining([
+              expect.objectContaining({
+                _id: stored?._id.toHexString(),
+                title: question.title,
+              }),
+            ]),
+          }),
+        );
+        const user = await setup
+          .getApp()
+          .get(UserService)
+          .findByEmail(sampleData.users[0].email);
+        expect(user?.questions).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              _id: stored?._id,
+              title: question.title,
+            }),
+          ]),
+        );
       },
     );
+
+    it('rolls back the author reference if creating the question fails', async () => {
+      const db = setup.getConnection().db;
+      if (!db) {
+        throw new Error('Integration test database is not connected');
+      }
+      const model = setup.getApp().get<Model<Question>>(
+        getModelToken(Question.name),
+      );
+      const error = new Error('Question creation failed');
+      const createQuestion = jest
+        .spyOn(model, 'create')
+        .mockImplementationOnce(() => {
+          throw error;
+        });
+
+      try {
+        await expect(
+          setup.getApp().get(QuestionService).create(question),
+        ).rejects.toBe(error);
+      } finally {
+        createQuestion.mockRestore();
+      }
+
+      const author = await db
+        .collection('users')
+        .findOne({ _id: sampleIds.author });
+      expect(author?.questions).toEqual([sampleIds.question]);
+      expect(await db.collection('questions').countDocuments()).toBe(1);
+    });
 
     it.each([
       { ...question, author: 'invalid-id' },
@@ -368,6 +431,52 @@ describe('QuestionController (integration)', () => {
         .set('Authorization', authorization)
         .send({ title: 123 })
         .expect(400);
+    });
+
+    it('accepts valid optional fields in a partial update', async () => {
+      const update = {
+        module: 'MODULE 3',
+        github_repo: 'myrepo.github',
+        tags: [sampleIds.tag.toHexString()],
+        status: 'solved',
+      };
+
+      const response = await request(setup.getHttpServer())
+        .patch(`/question/${sampleIds.question.toHexString()}`)
+        .set('Authorization', authorization)
+        .send(update)
+        .expect(200);
+
+      expect(response.body).toEqual(expect.objectContaining(update));
+    });
+
+    it.each([
+      'title',
+      'problem_description',
+      'solution_tried',
+      'module',
+      'github_repo',
+      'tags',
+      'status',
+    ])('rejects null for %s', async (field) => {
+      const db = setup.getConnection().db;
+      if (!db) {
+        throw new Error('Integration test database is not connected');
+      }
+      const original = await db
+        .collection('questions')
+        .findOne({ _id: sampleIds.question });
+
+      await request(setup.getHttpServer())
+        .patch(`/question/${sampleIds.question.toHexString()}`)
+        .set('Authorization', authorization)
+        .send({ [field]: null })
+        .expect(400);
+
+      const stored = await db
+        .collection('questions')
+        .findOne({ _id: sampleIds.question });
+      expect(stored).toEqual(original);
     });
 
     it('returns 404 for a nonexistent question', async () => {

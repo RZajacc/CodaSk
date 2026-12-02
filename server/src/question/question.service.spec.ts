@@ -28,7 +28,9 @@ const questionModel = {
 const answerModel = { deleteMany: jest.fn() };
 const session = {};
 const connection = { transaction: jest.fn() };
-const userService = { findOne: jest.fn() };
+const userService = {
+  addQuestion: jest.fn<Promise<boolean>, [string, Types.ObjectId, object]>(),
+};
 
 describe('QuestionService', () => {
   let service: QuestionService;
@@ -45,7 +47,7 @@ describe('QuestionService', () => {
       .mockImplementation((callback: (session: object) => Promise<void>) =>
         callback(session),
       );
-    userService.findOne.mockReset();
+    userService.addQuestion.mockReset();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -78,7 +80,8 @@ describe('QuestionService', () => {
 
     beforeEach(() => {
       jest.useFakeTimers().setSystemTime(postedOn);
-      userService.findOne.mockResolvedValue({ _id: createQuestionDto.author });
+      userService.addQuestion.mockResolvedValue(true);
+      questionModel.create.mockResolvedValue([{}]);
     });
 
     afterEach(() => {
@@ -92,18 +95,32 @@ describe('QuestionService', () => {
         posted_on: postedOn,
         status: 'unanswered',
       };
-      questionModel.create.mockResolvedValue(createdQuestion);
+      questionModel.create.mockResolvedValue([createdQuestion]);
 
       const result = await service.create(createQuestionDto);
 
-      expect(userService.findOne).toHaveBeenCalledWith(authorId);
-      expect(questionModel.create).toHaveBeenCalledTimes(1);
-      expect(questionModel.create).toHaveBeenCalledWith({
-        ...createQuestionDto,
-        author: new Types.ObjectId(authorId),
-        tags: [new Types.ObjectId('6571e499341b66e23bc6b370')],
-        posted_on: postedOn,
+      expect(connection.transaction).toHaveBeenCalledWith(expect.any(Function), {
+        readPreference: 'primary',
       });
+      expect(userService.addQuestion).toHaveBeenCalledWith(
+        authorId,
+        expect.any(Types.ObjectId),
+        session,
+      );
+      const questionId = userService.addQuestion.mock.calls[0][1];
+      expect(questionModel.create).toHaveBeenCalledTimes(1);
+      expect(questionModel.create).toHaveBeenCalledWith(
+        [
+          {
+            ...createQuestionDto,
+            _id: questionId,
+            author: new Types.ObjectId(authorId),
+            tags: [new Types.ObjectId('6571e499341b66e23bc6b370')],
+            posted_on: postedOn,
+          },
+        ],
+        { session },
+      );
       expect(result).toBe(createdQuestion);
     });
 
@@ -113,11 +130,17 @@ describe('QuestionService', () => {
 
       await service.create(questionWithoutTags);
 
-      expect(questionModel.create).toHaveBeenCalledWith({
-        ...questionWithoutTags,
-        author: new Types.ObjectId(authorId),
-        posted_on: postedOn,
-      });
+      expect(questionModel.create).toHaveBeenCalledWith(
+        [
+          {
+            ...questionWithoutTags,
+            _id: expect.any(Types.ObjectId),
+            author: new Types.ObjectId(authorId),
+            posted_on: postedOn,
+          },
+        ],
+        { session },
+      );
     });
 
     it('ignores undeclared fields supplied at runtime', async () => {
@@ -134,28 +157,33 @@ describe('QuestionService', () => {
 
       await service.create(input);
 
-      expect(questionModel.create).toHaveBeenCalledWith({
-        ...createQuestionDto,
-        github_repo: input.github_repo,
-        author: new Types.ObjectId(authorId),
-        tags: [new Types.ObjectId('6571e499341b66e23bc6b370')],
-        posted_on: postedOn,
-      });
+      expect(questionModel.create).toHaveBeenCalledWith(
+        [
+          {
+            ...createQuestionDto,
+            _id: expect.any(Types.ObjectId),
+            github_repo: input.github_repo,
+            author: new Types.ObjectId(authorId),
+            tags: [new Types.ObjectId('6571e499341b66e23bc6b370')],
+            posted_on: postedOn,
+          },
+        ],
+        { session },
+      );
     });
 
     it('rejects a question whose author does not exist', async () => {
-      userService.findOne.mockResolvedValue(null);
+      userService.addQuestion.mockResolvedValue(false);
 
       await expect(service.create(createQuestionDto)).rejects.toThrow(
         NotFoundException,
       );
-      expect(userService.findOne).toHaveBeenCalledWith(authorId);
       expect(questionModel.create).not.toHaveBeenCalled();
     });
 
-    it('propagates an author lookup error without creating a question', async () => {
-      const error = new Error('User lookup failed');
-      userService.findOne.mockRejectedValue(error);
+    it('propagates an author update error without creating a question', async () => {
+      const error = new Error('User update failed');
+      userService.addQuestion.mockRejectedValue(error);
 
       await expect(service.create(createQuestionDto)).rejects.toBe(error);
       expect(questionModel.create).not.toHaveBeenCalled();
