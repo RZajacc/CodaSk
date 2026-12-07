@@ -1,37 +1,24 @@
-import {useEffect, useState} from 'react';
+import {useState} from 'react';
 import {SortByOptions} from '../../../components/questions/SortByOptions.tsx';
 import QuestionsGrid from '../../../components/questions/QuestionsGrid.tsx';
-import type {QuestionByQuery} from '../../../types/QuestionTypes.ts';
 import {Link} from 'react-router';
 import {useAuth} from '../../../context/AuthContext.tsx';
 import {questionService} from '../../../services/questionService.ts';
+import {useQuery} from '@tanstack/react-query';
 
 export default function QuestionsList() {
   const [sortBy, setSortBy] = useState('All');
-  const [loading, setLoading] = useState(true);
 
-  const [questionsData, setQuestionsData] = useState<QuestionByQuery[]>([]);
+  const {data: questionsData = [], isLoading: loading} = useQuery({
+    queryKey: ['questions', sortBy],
+    queryFn: () => questionService.getAllQuestions(sortBy),
+  });
 
   const handleSortChange = (sortOption: string) => {
     setSortBy(sortOption);
   };
 
   const {isAuthenticated} = useAuth();
-
-  useEffect(() => {
-    const fetchQuestions = async (): Promise<void> => {
-      try {
-        const data = await questionService.getAllQuestions(sortBy);
-        setQuestionsData(data);
-        setLoading(false);
-      } catch (error) {
-        console.log(error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchQuestions();
-  }, [sortBy]);
 
   return (
     <div className="p-2">
