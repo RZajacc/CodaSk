@@ -1,19 +1,35 @@
-import React from 'react';
+import {Controller, type SubmitHandler, useFormContext} from 'react-hook-form';
 import 'react-quill/dist/quill.snow.css'; // Import Quill styles
+import type {AskQuestionInputType} from '../../schemas/QuestionSchemas';
 import {quillFormats, quillModules} from '../../types/quillTypes';
 
 import QuillEditor from 'react-quill';
 
 type Props = {
-  postQuestion: (e: React.FormEvent<HTMLFormElement>) => void;
-  errorArr: String[];
-  postQCalled: boolean;
+  postQuestion: SubmitHandler<AskQuestionInputType>;
 };
 
-function QuestionForm({postQuestion, errorArr, postQCalled}: Props) {
+function QuestionForm({postQuestion}: Props) {
+  const {
+    control,
+    handleSubmit,
+    register,
+    formState: {errors},
+  } = useFormContext<AskQuestionInputType>();
+
+  const errorArr = [
+    errors.author?.message,
+    errors.title?.message,
+    errors.problem_description?.message,
+    errors.solution_tried?.message,
+    errors.module?.message,
+    errors.github_repo?.message,
+    errors.tags?.message,
+  ].filter((message): message is string => Boolean(message));
+
   return (
     <form
-      onSubmit={postQuestion}
+      onSubmit={handleSubmit(postQuestion)}
       className="mx-auto mt-10 grid justify-center gap-6 p-2 sm:p-5"
     >
       <h1 className="text-3xl text-[#6741D9]">Ask a question</h1>
@@ -24,8 +40,9 @@ function QuestionForm({postQuestion, errorArr, postQCalled}: Props) {
       {/* Question Title */}
       <input
         type="text"
-        name="title"
+        {...register('title')}
         placeholder="*What is your question"
+        className={errors.title ? 'title_err' : 'title_base'}
         // className={
         //   postQCalled
         //     ? questionInput.title == ''
@@ -37,41 +54,57 @@ function QuestionForm({postQuestion, errorArr, postQCalled}: Props) {
 
       {/* Problem description */}
       <div
-      // className={
-      //   postQCalled
-      //     ? questionInput.problem_description === '' ||
-      //       questionInput.problem_description === '<p><br></p>'
-      //       ? 'quill_err'
-      //       : 'quill_ok'
-      //     : 'quill_base'
-      // }
+        className={errors.problem_description ? 'quill_err' : 'quill_base'}
+        // className={
+        //   postQCalled
+        //     ? questionInput.problem_description === '' ||
+        //       questionInput.problem_description === '<p><br></p>'
+        //       ? 'quill_err'
+        //       : 'quill_ok'
+        //     : 'quill_base'
+        // }
       >
-        <QuillEditor
-          // value={questionInput.problem_description}
-          placeholder="*Describe your problem in details..."
-          // onChange={handleProblemDescription}
-          modules={quillModules}
-          formats={quillFormats}
+        <Controller
+          name="problem_description"
+          control={control}
+          render={({field: {value, onChange, onBlur}}) => (
+            <QuillEditor
+              value={value}
+              onChange={onChange}
+              onBlur={onBlur}
+              placeholder="*Describe your problem in details..."
+              modules={quillModules}
+              formats={quillFormats}
+            />
+          )}
         />
       </div>
 
       {/* Solutions tried */}
       <div
-      // className={
-      //   postQCalled
-      //     ? questionInput.solution_tried === '' ||
-      //       questionInput.solution_tried === '<p><br></p>'
-      //       ? 'quill_err'
-      //       : 'quill_ok'
-      //     : 'quill_base'
-      // }
+        className={errors.solution_tried ? 'quill_err' : 'quill_base'}
+        // className={
+        //   postQCalled
+        //     ? questionInput.solution_tried === '' ||
+        //       questionInput.solution_tried === '<p><br></p>'
+        //       ? 'quill_err'
+        //       : 'quill_ok'
+        //     : 'quill_base'
+        // }
       >
-        <QuillEditor
-          // value={questionInput.solution_tried}
-          placeholder="*What solution(s) did you try?"
-          // onChange={handleTriedSolutions}
-          modules={quillModules}
-          formats={quillFormats}
+        <Controller
+          name="solution_tried"
+          control={control}
+          render={({field: {value, onChange, onBlur}}) => (
+            <QuillEditor
+              value={value}
+              onChange={onChange}
+              onBlur={onBlur}
+              placeholder="*What solution(s) did you try?"
+              modules={quillModules}
+              formats={quillFormats}
+            />
+          )}
         />
       </div>
 
@@ -80,6 +113,7 @@ function QuestionForm({postQuestion, errorArr, postQCalled}: Props) {
         <select
           name="course_type"
           id="course_type"
+          className={'coursetype_base'}
           // className={
           //   postQCalled
           //     ? questionInput.course_type == 'none'
@@ -93,7 +127,7 @@ function QuestionForm({postQuestion, errorArr, postQCalled}: Props) {
           <option value="Data Analytics">Data Science</option>
         </select>
         <select
-          name="module"
+          {...register('module')}
           id="module"
           className="shadow-custom rounded-lg bg-[#EDE9E6] p-1 text-[#6741D9]"
         >
@@ -109,7 +143,7 @@ function QuestionForm({postQuestion, errorArr, postQCalled}: Props) {
         type="text"
         placeholder="Link your github repo"
         className="shadow-custom ml-1 block rounded-lg bg-[#EDE9E6] p-1 text-[#6741D9]"
-        name="github_repo"
+        {...register('github_repo')}
       />
       {/* Validation errors */}
       {errorArr &&
@@ -124,7 +158,10 @@ function QuestionForm({postQuestion, errorArr, postQCalled}: Props) {
 
       {/* Submit and Cancel button */}
       <div className="flex justify-end">
-        <button className="mx-1 my-1 rounded-xl bg-black px-3 py-[0.10rem] text-white">
+        <button
+          type="button"
+          className="mx-1 my-1 rounded-xl bg-black px-3 py-[0.10rem] text-white"
+        >
           cancel
         </button>
         <input
