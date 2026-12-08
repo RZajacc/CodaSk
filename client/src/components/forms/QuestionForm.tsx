@@ -1,62 +1,16 @@
-import React, {type ChangeEvent} from 'react';
+import React from 'react';
 import 'react-quill/dist/quill.snow.css'; // Import Quill styles
 import {quillFormats, quillModules} from '../../types/quillTypes';
-import type {
-  AllTagsQuery,
-  Tag,
-  questionInput,
-} from '../../types/askQuestionTypes';
 
 import QuillEditor from 'react-quill';
 
 type Props = {
-  tagData: AllTagsQuery | undefined;
-  questionInput: questionInput;
-  setQuestionInput: ({}: questionInput) => void;
-  setFilteredTags: ([{}]: Tag[]) => void;
   postQuestion: (e: React.FormEvent<HTMLFormElement>) => void;
   errorArr: String[];
   postQCalled: boolean;
 };
 
-function NewQuestionForm({
-  tagData,
-  questionInput,
-  setQuestionInput,
-  setFilteredTags,
-  postQuestion,
-  errorArr,
-  postQCalled,
-}: Props) {
-  // --------Collecting user inputs-------------------
-  const getUserInput = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
-  ) => {
-    setQuestionInput({...questionInput, [e.target.name]: e.target.value});
-  };
-
-  // Quill editor data
-  const handleProblemDescription = (newContent: string) => {
-    setQuestionInput({...questionInput, ['problem_description']: newContent});
-  };
-
-  const handleTriedSolutions = (newContent: string) => {
-    setQuestionInput({...questionInput, ['solution_tried']: newContent});
-  };
-
-  const handleCourseType = (e: ChangeEvent<HTMLSelectElement>) => {
-    const filterVal = e.target.value;
-    const filterData =
-      tagData &&
-      tagData.getAllTags.filter((tag) => {
-        return tag.course_type === filterVal;
-      });
-    setQuestionInput({...questionInput, ['course_type']: e.target.value});
-    setFilteredTags(
-      filterData ? filterData : [{id: '', name: '', course_type: ''}]
-    );
-  };
-
+function QuestionForm({postQuestion, errorArr, postQCalled}: Props) {
   return (
     <form
       onSubmit={postQuestion}
@@ -72,31 +26,30 @@ function NewQuestionForm({
         type="text"
         name="title"
         placeholder="*What is your question"
-        className={
-          postQCalled
-            ? questionInput.title == ''
-              ? 'title_err'
-              : 'title_ok'
-            : 'title_base'
-        }
-        onChange={getUserInput}
+        // className={
+        //   postQCalled
+        //     ? questionInput.title == ''
+        //       ? 'title_err'
+        //       : 'title_ok'
+        //     : 'title_base'
+        // }
       />
 
       {/* Problem description */}
       <div
-        className={
-          postQCalled
-            ? questionInput.problem_description === '' ||
-              questionInput.problem_description === '<p><br></p>'
-              ? 'quill_err'
-              : 'quill_ok'
-            : 'quill_base'
-        }
+      // className={
+      //   postQCalled
+      //     ? questionInput.problem_description === '' ||
+      //       questionInput.problem_description === '<p><br></p>'
+      //       ? 'quill_err'
+      //       : 'quill_ok'
+      //     : 'quill_base'
+      // }
       >
         <QuillEditor
-          value={questionInput.problem_description}
+          // value={questionInput.problem_description}
           placeholder="*Describe your problem in details..."
-          onChange={handleProblemDescription}
+          // onChange={handleProblemDescription}
           modules={quillModules}
           formats={quillFormats}
         />
@@ -104,19 +57,19 @@ function NewQuestionForm({
 
       {/* Solutions tried */}
       <div
-        className={
-          postQCalled
-            ? questionInput.solution_tried === '' ||
-              questionInput.solution_tried === '<p><br></p>'
-              ? 'quill_err'
-              : 'quill_ok'
-            : 'quill_base'
-        }
+      // className={
+      //   postQCalled
+      //     ? questionInput.solution_tried === '' ||
+      //       questionInput.solution_tried === '<p><br></p>'
+      //       ? 'quill_err'
+      //       : 'quill_ok'
+      //     : 'quill_base'
+      // }
       >
         <QuillEditor
-          value={questionInput.solution_tried}
+          // value={questionInput.solution_tried}
           placeholder="*What solution(s) did you try?"
-          onChange={handleTriedSolutions}
+          // onChange={handleTriedSolutions}
           modules={quillModules}
           formats={quillFormats}
         />
@@ -127,14 +80,13 @@ function NewQuestionForm({
         <select
           name="course_type"
           id="course_type"
-          onChange={handleCourseType}
-          className={
-            postQCalled
-              ? questionInput.course_type == 'none'
-                ? 'coursetype_err'
-                : 'coursetype_ok'
-              : 'coursetype_base'
-          }
+          // className={
+          //   postQCalled
+          //     ? questionInput.course_type == 'none'
+          //       ? 'coursetype_err'
+          //       : 'coursetype_ok'
+          //     : 'coursetype_base'
+          // }
         >
           <option value="none">*Course type</option>
           <option value="Web Development">Web Development</option>
@@ -144,7 +96,6 @@ function NewQuestionForm({
           name="module"
           id="module"
           className="shadow-custom rounded-lg bg-[#EDE9E6] p-1 text-[#6741D9]"
-          onChange={getUserInput}
         >
           <option value="none">Select Module</option>
           <option value="MODULE 1">Module 1</option>
@@ -159,7 +110,6 @@ function NewQuestionForm({
         placeholder="Link your github repo"
         className="shadow-custom ml-1 block rounded-lg bg-[#EDE9E6] p-1 text-[#6741D9]"
         name="github_repo"
-        onChange={getUserInput}
       />
       {/* Validation errors */}
       {errorArr &&
@@ -187,4 +137,4 @@ function NewQuestionForm({
   );
 }
 
-export default NewQuestionForm;
+export default QuestionForm;
