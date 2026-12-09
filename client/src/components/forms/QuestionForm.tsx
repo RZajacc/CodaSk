@@ -46,20 +46,6 @@ function QuestionForm({postQuestion}: Props) {
         placeholder="*What is your question"
         required
       />
-      {/* <input
-        type="text"
-        {...register('title')}
-        placeholder="*What is your question"
-        className={errors.title ? 'title_err' : 'title_base'}
-        // className={
-        //   postQCalled
-        //     ? questionInput.title == ''
-        //       ? 'title_err'
-        //       : 'title_ok'
-        //     : 'title_base'
-        // }
-      /> */}
-
       {/* Problem description */}
       <div
         className={errors.problem_description ? 'quill_err' : 'quill_base'}
@@ -147,13 +133,14 @@ function QuestionForm({postQuestion}: Props) {
       </div>
 
       {/* GitHub Repo */}
-      <input
+      <FormTextInput
         type="text"
+        label="GitHub Repo"
+        htmlFor="github_repo"
         placeholder="Link your github repo"
-        className="shadow-custom ml-1 block rounded-lg bg-[#EDE9E6] p-1 text-[#6741D9]"
-        {...register('github_repo')}
+        required={true}
       />
-      {/* Validation errors */}
+
       {errorArr &&
         errorArr.map((err, idx) => {
           return (
