@@ -1,6 +1,7 @@
 import FormTextInput from '../Ui/Inputs/FormTextInput.tsx';
 import {type SubmitHandler, useFormContext} from 'react-hook-form';
 import {type LoginInputType} from '../../schemas/AuthSchemas.ts';
+import SubmitButton from '../Ui/buttons/SubmitButton.tsx';
 
 type Props = {
   onSubmit: SubmitHandler<LoginInputType>;
@@ -14,7 +15,7 @@ export default function LogInForm({onSubmit, loginError}: Props) {
     <form
       onSubmit={handleSubmit(onSubmit)}
       data-testid="login-form"
-      className="mb-4 grid w-96 gap-3 rounded-2xl bg-[#EDE9E6] p-6"
+      className="mb-4 grid w-96 gap-5 rounded-2xl bg-[#EDE9E6] p-6"
     >
       <FormTextInput
         label={'Email'}
@@ -33,12 +34,7 @@ export default function LogInForm({onSubmit, loginError}: Props) {
         required={true}
       />
 
-      <button
-        type="submit"
-        className="mb-4 rounded-full bg-black px-4 py-2 font-bold text-white hover:bg-[#B197FC]"
-      >
-        log in
-      </button>
+      <SubmitButton label="Log In" />
 
       {loginError && (
         <div className={'text-center text-red-500'}>{loginError}</div>
