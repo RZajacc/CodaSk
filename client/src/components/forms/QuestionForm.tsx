@@ -4,6 +4,7 @@ import type {AskQuestionInputType} from '../../schemas/QuestionSchemas';
 import {quillFormats, quillModules} from '../../types/quillTypes';
 
 import QuillEditor from 'react-quill';
+import FormTextInput from '../Ui/Inputs/FormTextInput';
 
 type Props = {
   postQuestion: SubmitHandler<AskQuestionInputType>;
@@ -38,7 +39,14 @@ function QuestionForm({postQuestion}: Props) {
       </h3>
 
       {/* Question Title */}
-      <input
+      <FormTextInput
+        label="title"
+        htmlFor="title"
+        type="text"
+        placeholder="*What is your question"
+        required
+      />
+      {/* <input
         type="text"
         {...register('title')}
         placeholder="*What is your question"
@@ -50,7 +58,7 @@ function QuestionForm({postQuestion}: Props) {
         //       : 'title_ok'
         //     : 'title_base'
         // }
-      />
+      /> */}
 
       {/* Problem description */}
       <div

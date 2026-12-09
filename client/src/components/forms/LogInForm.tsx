@@ -21,6 +21,7 @@ export default function LogInForm({onSubmit, loginError}: Props) {
         htmlFor={'email'}
         type={'email'}
         placeholder={'email'}
+        autoComplete="email"
         required={true}
       />
       <FormTextInput
@@ -28,6 +29,7 @@ export default function LogInForm({onSubmit, loginError}: Props) {
         htmlFor={'password'}
         type={'password'}
         placeholder={'password'}
+        autoComplete="current-password"
         required={true}
       />
 

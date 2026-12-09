@@ -19,6 +19,7 @@ function SignUpForm({onSubmit, errorMessage, successMessage}: Props) {
           htmlFor={'email'}
           type={'email'}
           placeholder={'email'}
+          autoComplete="email"
           required={true}
         />
         <FormTextInput
@@ -26,6 +27,7 @@ function SignUpForm({onSubmit, errorMessage, successMessage}: Props) {
           htmlFor={'password'}
           type={'password'}
           placeholder={'password'}
+          autoComplete="new-password"
           required={true}
         />
         <FormTextInput
@@ -33,6 +35,7 @@ function SignUpForm({onSubmit, errorMessage, successMessage}: Props) {
           htmlFor={'confirmPassword'}
           type={'password'}
           placeholder={'password'}
+          autoComplete="new-password"
           required={true}
         />
         {errorMessage && (
