@@ -1,5 +1,5 @@
-import SortListOptionItem from './SortListOptionItem';
 import SortOptionItem from './SortOptionItem';
+import SortListOptionItem from './SortListOptionItem';
 
 type Props = {
   title: string;

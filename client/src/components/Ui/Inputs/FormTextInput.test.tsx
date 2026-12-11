@@ -1,4 +1,4 @@
-import {fireEvent, render, screen} from '@testing-library/react';
+import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 import type {ComponentProps} from 'react';
 import {FormProvider, useForm} from 'react-hook-form';
 import {describe, expect, it, vi} from 'vitest';
@@ -32,7 +32,9 @@ function TestForm({
         <button type="button" onClick={() => methods.clearErrors('field')}>
           Clear error
         </button>
-        <button type="submit">Submit</button>
+        <button type="submit" disabled={methods.formState.isSubmitting}>
+          Submit
+        </button>
       </form>
     </FormProvider>
   );
@@ -56,7 +58,7 @@ describe('FormTextInput', () => {
       fireEvent.click(screen.getByRole('button', {name: 'Clear error'}));
       expect(input).not.toHaveAttribute('aria-invalid');
       expect(input).not.toHaveAttribute('aria-describedby');
-    },
+    }
   );
 
   it.each(['text', 'email', 'password', 'textarea'] as const)(
@@ -67,14 +69,15 @@ describe('FormTextInput', () => {
       fireEvent.change(screen.getByLabelText('Field'), {
         target: {value: 'test@example.com'},
       });
-      fireEvent.click(screen.getByRole('button', {name: 'Submit'}));
-      await vi.waitFor(() =>
-        expect(onSubmit).toHaveBeenCalledWith(
-          {field: 'test@example.com'},
-          expect.anything(),
-        ),
+      const submit = screen.getByRole('button', {name: 'Submit'});
+      fireEvent.click(submit);
+      expect(submit).toBeDisabled();
+      await waitFor(() => expect(submit).toBeEnabled());
+      expect(onSubmit).toHaveBeenCalledWith(
+        {field: 'test@example.com'},
+        expect.anything()
       );
-    },
+    }
   );
 
   it('uses a non-submit button to toggle password visibility', () => {
