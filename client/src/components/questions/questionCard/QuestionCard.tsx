@@ -1,14 +1,14 @@
 import 'react-quill/dist/quill.snow.css';
-import QuestionCardHeader from './questionCard/QuestionCardHeader';
-import ProblemDescription from './questionCard/ProblemDescription';
-import TagPill from './questionCard/TagPill';
-import AnswersCount from './questionCard/AnswersCount';
-import QuestionOptions from './questionCard/QuestionOptions';
-import type {QuestionByQuery} from '../../types/QuestionTypes.ts';
-import {divideString} from '../../utils/QuillTextProcessor.tsx';
-import {deleteInlineStyles} from '../../utils/CleanInlineStyles.tsx';
+import QuestionCardHeader from './QuestionCardHeader';
+import ProblemDescription from './ProblemDescription';
+import TagPill from './TagPill';
+import AnswersCount from './AnswersCount';
+import QuestionOptions from './QuestionOptions';
+import type {QuestionByQuery} from '../../../types/QuestionTypes';
 import {Link} from 'react-router';
-import {useAuth} from '../../context/AuthContext.tsx';
+import { useAuth } from '../../../context/AuthContext';
+import { divideString } from '../../../utils/QuillTextProcessor';
+import { deleteInlineStyles } from '../../../utils/CleanInlineStyles';
 
 type Props = {
   questionObj: QuestionByQuery;

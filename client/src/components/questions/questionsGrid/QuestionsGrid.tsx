@@ -1,7 +1,8 @@
-import QuestionCard from './QuestionCard';
+import QuestionCard from '../questionCard/QuestionCard.tsx';
 import LoadingScreen from '../../Ui/LoadingScreen.tsx';
 import NoQuestionsFound from './NoQuestionsFound';
 import type {QuestionByQuery} from '../../../types/QuestionTypes.ts';
+
 
 type Props = {
   questionsData: QuestionByQuery[];
