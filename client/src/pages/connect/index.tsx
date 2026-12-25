@@ -1,6 +1,7 @@
 // import {FaGithub} from 'react-icons/fa';
 
 export default function Connect() {
+  console.log('Connect page rendered');
   return (
     <div className="flex h-full min-h-screen items-start justify-center bg-[#6741D9] p-4">
       <div className="flex flex-col">
